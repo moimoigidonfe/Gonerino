@@ -1110,11 +1110,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 %hook ASCollectionView
 
-- (void)setDataSource:(id)dataSource
-{
-    %orig(dataSource);
-}
-
 - (id)asyncDataSource
 {
     id adapter = objc_getAssociatedObject(self, FeedDataSourceAdapterKey);
@@ -1180,70 +1175,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 %hook YTDefaultSheetController
 
-- (instancetype)initWithSheetStyle:(NSInteger)sheetStyle
-                       headerTitle:(NSString *)headerTitle
-                    headerSubtitle:(NSString *)headerSubtitle
-              shouldDisableLogging:(BOOL)shouldDisableLogging
-                          delegate:(id)delegate
-                   parentResponder:(id)parentResponder
-{
-    YTDefaultSheetController *result = %orig(
-        sheetStyle, headerTitle, headerSubtitle, shouldDisableLogging, delegate, parentResponder);
-    return result;
-}
-
-- (void)addActionWithView:(UIView *)view
-{
-    %orig(view);
-}
-
-- (void)addActionWithView:(UIView *)view handler:(id)handler
-{
-    %orig(view, handler);
-}
-
-- (void)addActionWithView:(UIView *)view size:(CGSize)size
-{
-    %orig(view, size);
-}
-
-- (void)addActionWithView:(UIView *)view size:(CGSize)size handler:(id)handler
-{
-    %orig(view, size, handler);
-}
-
-- (void)addActionWithView:(UIView *)view delegateAccessibility:(id)delegateAccessibility
-{
-    %orig(view, delegateAccessibility);
-}
-
-- (void)addActionWithView:(UIView *)view
-                     size:(CGSize)size
-    delegateAccessibility:(id)delegateAccessibility
-{
-    %orig(view, size, delegateAccessibility);
-}
-
-- (void)addActionsContentView:(UIView *)contentView
-{
-    %orig(contentView);
-}
-
-- (void)relayoutActionSheet
-{
-    %orig;
-}
-
-- (void)viewDidLoad
-{
-    %orig;
-}
-
-- (void)addAction:(YTActionSheetAction *)action
-{
-    %orig(action);
-}
-
 - (NSArray *)actions
 {
     NSArray *originalActions = %orig;
@@ -1269,11 +1200,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 %end
 
 %hook YTActionSheetController
-
-- (void)addAction:(YTActionSheetAction *)action
-{
-    %orig(action);
-}
 
 - (NSArray *)actions
 {
@@ -1307,15 +1233,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
     return MDCBlockingActionsForSheet(self, originalActions);
 }
 
-- (void)addAction:(id)action
-{
-    %orig(action);
-}
-
-- (void)viewDidLoad
-{
-    %orig;
-}
 
 %end
 
@@ -1524,16 +1441,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 %hook YTReelPlayerViewController
 
-- (id)sequenceController
-{
-    return %orig;
-}
-
-- (id)model
-{
-    return %orig;
-}
-
 - (id)initWithParentResponder:(id)parentResponder
          pivotBarViewController:(id)pivotBarViewController
                           model:(id)model
@@ -1594,20 +1501,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
     return result;
 }
 
-- (void)reelContentView:(id)contentView updateOverflowMenu:(id)menu
-{
-    %orig(contentView, menu);
-}
-
-- (void)reelContentView:(id)contentView updateOverflowMenuWithCommand:(id)command
-{
-    %orig(contentView, command);
-}
-
-- (void)reelContentViewDidLongPressForOverflowMenu:(id)contentView
-{
-    %orig(contentView);
-}
 
 %end
 
