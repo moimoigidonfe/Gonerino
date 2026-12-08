@@ -59,7 +59,7 @@ static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions
 {
     if (input.length == 0)
         return nil;
-    NSRegularExpression *regex = CachedRegex(pattern, options);
+    NSRegularExpression  *regex = CachedRegex(pattern, options);
     NSTextCheckingResult *match = [regex firstMatchInString:input
                                                     options:0
                                                       range:NSMakeRange(0, input.length)];
