@@ -2745,9 +2745,11 @@ static FeedMetadataRecord *MetadataRecordByCombining(FeedMetadataRecord *first,
     if (ObjectIsClassNamed(node, @"ASTextNode"))
     {
         NSString *text = DirectNodeText(node);
-        if (PeopleWatchedState && [text isEqualToString:@"People also watched this video"])
+        if (PeopleWatchedState && ([text isEqualToString:@"People also watched this video"] ||
+                                   [text hasPrefix:@"他の人はこちらも視聴"]))
             return YES;
-        if (MightLikeState && [text isEqualToString:@"You might also like this"])
+        if (MightLikeState && ([text isEqualToString:@"You might also like this"] ||
+                               [text isEqualToString:@"あなたへのおすすめ"]))
             return YES;
     }
     return NO;
