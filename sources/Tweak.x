@@ -1209,11 +1209,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 %hook YTActionSheetController
 
-- (void)addAction:(YTActionSheetAction *)action
-{
-    %orig(action);
-}
-
 - (NSArray *)actions
 {
     NSArray *originalActions = %orig;
@@ -1244,16 +1239,6 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 {
     NSArray *originalActions = %orig;
     return MDCBlockingActionsForSheet(self, originalActions);
-}
-
-- (void)addAction:(id)action
-{
-    %orig(action);
-}
-
-- (void)viewDidLoad
-{
-    %orig;
 }
 
 %end
