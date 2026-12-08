@@ -795,7 +795,7 @@ static BOOL IsFeedStatsText(NSString *text)
         return NO;
     for (NSString *marker in @[
              @" views", @" view", @" ago", @" subscribers", @" aufrufe", @" vor ",
-             @" visualizaciones", @" visualizações", @" hace ", @" hace", @"播放", @" مشاهدة"
+             @" visualizaciones", @" visualizações", @" hace ", @" hace", @"播放", @" مشاهدة", @"回視聴"
          ])
     {
         if ([candidate containsString:marker])
