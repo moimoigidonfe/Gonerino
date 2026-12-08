@@ -897,8 +897,8 @@ static void AddBlockingActions(id sheet, YTActionSheetAction *originalAction)
     if (!sheet || !originalAction || objc_getAssociatedObject(sheet, injectionInProgressKey))
         return;
     NSString *originalTitle = originalAction.title.lowercaseString;
-    if ([originalTitle isEqualToString:LocalizedString(@"block channel").lowercaseString] ||
-        [originalTitle isEqualToString:LocalizedString(@"block video").lowercaseString])
+if ([originalTitle isEqualToString:LocalizedString(@"Block channel").lowercaseString] ||
+        [originalTitle isEqualToString:LocalizedString(@"Block video").lowercaseString])
         return;
 
     @try
