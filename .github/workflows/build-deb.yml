@@ -44,7 +44,7 @@ jobs:
           if [ "${{ matrix.scheme }}" = "rootless" ]; then
             gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
           else
-            gmake package FINALPACKAGE=1
+            gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=
           fi
 
       - name: Upload deb
