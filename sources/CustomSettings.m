@@ -1232,6 +1232,7 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
                               : [defaults boolForKey:@"GonerinoShowButton"]),
         @"blockPeopleWatched" : @([defaults boolForKey:@"GonerinoPeopleWatched"]),
         @"blockMightLike" : @([defaults boolForKey:@"GonerinoMightLike"]),
+        @"channelBlockMode" : @([defaults integerForKey:@"GonerinoChannelBlockMode"]),
         @"checkForUpdates" : @([defaults objectForKey:@"GonerinoCheckForUpdates"] == nil
                                     ? YES
                                     : [defaults boolForKey:@"GonerinoCheckForUpdates"])
@@ -1311,6 +1312,12 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
     {
         if ([settings[settingsKey] isKindOfClass:[NSNumber class]])
             [defaults setBool:[settings[settingsKey] boolValue] forKey:defaultKeys[settingsKey]];
+    }
+    if ([settings[@"channelBlockMode"] isKindOfClass:[NSNumber class]])
+    {
+        NSInteger mode = [settings[@"channelBlockMode"] integerValue];
+        [defaults setInteger:(mode >= 0 && mode <= 2) ? mode : 0
+                      forKey:@"GonerinoChannelBlockMode"];
     }
     [defaults synchronize];
     [Util refreshPreferenceSnapshot];
