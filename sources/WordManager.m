@@ -94,7 +94,9 @@ static NSString *TrimmedWord(id value)
                                              options:0
                                                range:NSMakeRange(0, text.length)]
                    .location != NSNotFound;
-    return [lowercase containsString:self.literal];
+    return [text rangeOfString:self.literal
+                       options:NSCaseInsensitiveSearch | NSWidthInsensitiveSearch]
+               .location != NSNotFound;
 }
 
 - (BOOL)matchesTitle:(NSString *)title
