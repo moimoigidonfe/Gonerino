@@ -1108,12 +1108,7 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 %end
 
-%hook ASCollectionView
 
-- (void)setDataSource:(id)dataSource
-{
-    %orig(dataSource);
-}
 
 - (id)asyncDataSource
 {
