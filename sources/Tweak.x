@@ -1578,11 +1578,19 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 - (id)currentVideo
 {
-    CurrentShortsPlayer          = self;
-    id                  result   = %orig;
-    FeedMetadataRecord *metadata = [Util feedVideoMetadataFromModel:result];
-    if (metadata.dictionaryRepresentation.count > 0)
-        RememberShortsMetadataForPlayer(self, metadata);
+    CurrentShortsPlayer = self;
+    id result           = %orig;
+    static void *LastResolvedVideoKey = &LastResolvedVideoKey;
+    if (result && objc_getAssociatedObject(self, LastResolvedVideoKey) != result)
+    {
+        FeedMetadataRecord *metadata = [Util feedVideoMetadataFromModel:result];
+        if (metadata.dictionaryRepresentation.count > 0)
+            RememberShortsMetadataForPlayer(self, metadata);
+        if (metadata.videoID.length > 0 && metadata.title.length > 0 &&
+            metadata.channel.length > 0)
+            objc_setAssociatedObject(self, LastResolvedVideoKey, result,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     return result;
 }
 
