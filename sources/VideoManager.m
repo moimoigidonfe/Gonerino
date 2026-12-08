@@ -110,9 +110,9 @@ static NSString *CleanVideoTitle(id value)
         self.blockedVideoIDLookup = lookup.copy;
         [self saveBlockedVideos];
     }
-    FeedMetadataRecord *metadata = [[FeedMetadataRecord alloc] initWithVideoID:videoId
-                                                                         title:title
-                                                                       channel:channel];
+  FeedMetadataRecord *metadata = [[FeedMetadataRecord alloc] initWithVideoID:videoId
+                                                                         title:nil
+                                                                       channel:nil];
     [[NSNotificationCenter defaultCenter] postNotificationName:FeedFilterStateDidChangeNotification
                                                         object:metadata];
 }
