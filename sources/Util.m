@@ -601,16 +601,21 @@ static BOOL IsLikelyChannelText(NSString *text, NSString *title)
         return NO;
 
     NSString *lowercaseCandidate = candidate.lowercaseString;
+// 部分一致で除外するもの
     for (NSString *excluded in @[
-             @" views",        @" view",       @" ago",          @" subscribers",
-             @" sponsored",    @"subscribe",   @"watch later",   @"playlist",
-             @"share",         @"description", @"clear screen",  @"not interested",
-             @"send feedback", @"home",        @"shorts",        @"subscriptions",
-             @"you",           @"search",      @"notifications", @"settings"
+             @" views", @" view", @" ago", @" subscribers", @" sponsored", @"subscribe",
+             @"watch later", @"playlist", @"description", @"clear screen", @"not interested",
+             @"send feedback", @"notifications"
          ])
     {
-        if ([lowercaseCandidate containsString:excluded] ||
-            [lowercaseCandidate isEqualToString:excluded])
+        if ([lowercaseCandidate containsString:excluded])
+            return NO;
+    }
+    // 完全一致のときだけ除外するもの（UIラベル）
+    for (NSString *excluded in
+         @[ @"share", @"home", @"shorts", @"subscriptions", @"you", @"search", @"settings" ])
+    {
+        if ([lowercaseCandidate isEqualToString:excluded])
             return NO;
     }
 
