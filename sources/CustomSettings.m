@@ -963,22 +963,42 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
                                                      LocalizedString(@"Enter a channel ID (UC…), "
                                                                      @"@handle or channel URL"),
                                                      @"UC… / @handle / URL", ^(NSString *text) {
-                                                         NSString *entry = [ChannelManager
-                                                             normalizedEntryFromInput:text];
-                                                         if (!entry)
-                                                             return;
-                                                         [[ChannelManager sharedInstance]
-                                                             addBlockedChannel:entry];
-                                                         if ([ChannelManager kindOfEntry:entry] ==
-                                                             GNRChannelEntryKindName)
-                                                             ShowToast(
-                                                                 weakSelf,
-                                                                 LocalizedString(
-                                                                     @"Added as a channel name "
-                                                                     @"(not an ID or handle)"));
+                                                  NSMutableCharacterSet *separators =
+                                                             [NSMutableCharacterSet whitespaceAndNewlineCharacterSet];
+                                                         [separators addCharactersInString:@",、"];
+                                                         NSMutableArray<NSString *> *tokens = [NSMutableArray array];
+                                                         for (NSString *part in [text componentsSeparatedByCharactersInSet:separators])
+                                                         {
+                                                             if (part.length > 0)
+                                                                 [tokens addObject:part];
+                                                         }
+                                                         BOOL allIdentifiers = tokens.count > 1;
+                                                         for (NSString *token in tokens)
+                                                         {
+                                                             NSString *normalized = [ChannelManager normalizedEntryFromInput:token];
+                                                             if (!normalized ||
+                                                                 [ChannelManager kindOfEntry:normalized] == GNRChannelEntryKindName)
+                                                             {
+                                                                 allIdentifiers = NO;
+                                                                 break;
+                                                             }
+                                                         }
+                                                         NSArray<NSString *> *inputs = allIdentifiers ? tokens : @[ text ];
+                                                         BOOL addedName = NO;
+                                                         for (NSString *input in inputs)
+                                                         {
+                                                             NSString *entry = [ChannelManager normalizedEntryFromInput:input];
+                                                             if (!entry)
+                                                                 continue;
+                                                             [[ChannelManager sharedInstance] addBlockedChannel:entry];
+                                                             if ([ChannelManager kindOfEntry:entry] == GNRChannelEntryKindName)
+                                                                 addedName = YES;
+                                                         }
+                                                         if (addedName)
+                                                             ShowToast(weakSelf, LocalizedString(@"Added as a channel name "
+                                                                                                 @"(not an ID or handle)"));
                                                          [weakList refreshEntries];
-                                                         [weakSelf.settingsManager
-                                                                 settingsIntegrationReloadSection];
+                                                         [weakSelf.settingsManager settingsIntegrationReloadSection];
                                                      });
                                              }]];
 
