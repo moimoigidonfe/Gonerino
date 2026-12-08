@@ -33,14 +33,33 @@ static NSString *ChannelLookupKey(NSString *channel)
     return key.copy;
 }
 
+static NSRegularExpression *CachedRegex(NSString *pattern, NSRegularExpressionOptions options)
+{
+    static NSMutableDictionary<NSString *, NSRegularExpression *> *cache;
+    static dispatch_once_t                                         onceToken;
+    dispatch_once(&onceToken, ^{ cache = [NSMutableDictionary dictionary]; });
+    NSString *key = [NSString stringWithFormat:@"%lu:%@", (unsigned long) options, pattern];
+    @synchronized(cache)
+    {
+        NSRegularExpression *regex = cache[key];
+        if (!regex)
+        {
+            regex = [NSRegularExpression regularExpressionWithPattern:pattern
+                                                              options:options
+                                                                error:nil];
+            if (regex)
+                cache[key] = regex;
+        }
+        return regex;
+    }
+}
+
 static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions options,
                                    NSString *input)
 {
     if (input.length == 0)
         return nil;
-    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:pattern
-                                                                           options:options
-                                                                             error:nil];
+    NSRegularExpression *regex = CachedRegex(pattern, options);
     NSTextCheckingResult *match = [regex firstMatchInString:input
                                                     options:0
                                                       range:NSMakeRange(0, input.length)];
