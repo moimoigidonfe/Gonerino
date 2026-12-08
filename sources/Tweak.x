@@ -897,7 +897,7 @@ static void AddBlockingActions(id sheet, YTActionSheetAction *originalAction)
     if (!sheet || !originalAction || objc_getAssociatedObject(sheet, injectionInProgressKey))
         return;
     NSString *originalTitle = originalAction.title.lowercaseString;
-if ([originalTitle isEqualToString:LocalizedString(@"Block channel").lowercaseString] ||
+    if ([originalTitle isEqualToString:LocalizedString(@"Block channel").lowercaseString] ||
         [originalTitle isEqualToString:LocalizedString(@"Block video").lowercaseString])
         return;
 
@@ -1108,7 +1108,12 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 %end
 
+%hook ASCollectionView
 
+- (void)setDataSource:(id)dataSource
+{
+    %orig(dataSource);
+}
 
 - (id)asyncDataSource
 {
@@ -1175,13 +1180,69 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 
 %hook YTDefaultSheetController
 
+- (instancetype)initWithSheetStyle:(NSInteger)sheetStyle
+                       headerTitle:(NSString *)headerTitle
+                    headerSubtitle:(NSString *)headerSubtitle
+              shouldDisableLogging:(BOOL)shouldDisableLogging
+                          delegate:(id)delegate
+                   parentResponder:(id)parentResponder
 {
     YTDefaultSheetController *result = %orig(
         sheetStyle, headerTitle, headerSubtitle, shouldDisableLogging, delegate, parentResponder);
     return result;
 }
 
+- (void)addActionWithView:(UIView *)view
+{
+    %orig(view);
+}
 
+- (void)addActionWithView:(UIView *)view handler:(id)handler
+{
+    %orig(view, handler);
+}
+
+- (void)addActionWithView:(UIView *)view size:(CGSize)size
+{
+    %orig(view, size);
+}
+
+- (void)addActionWithView:(UIView *)view size:(CGSize)size handler:(id)handler
+{
+    %orig(view, size, handler);
+}
+
+- (void)addActionWithView:(UIView *)view delegateAccessibility:(id)delegateAccessibility
+{
+    %orig(view, delegateAccessibility);
+}
+
+- (void)addActionWithView:(UIView *)view
+                     size:(CGSize)size
+    delegateAccessibility:(id)delegateAccessibility
+{
+    %orig(view, size, delegateAccessibility);
+}
+
+- (void)addActionsContentView:(UIView *)contentView
+{
+    %orig(contentView);
+}
+
+- (void)relayoutActionSheet
+{
+    %orig;
+}
+
+- (void)viewDidLoad
+{
+    %orig;
+}
+
+- (void)addAction:(YTActionSheetAction *)action
+{
+    %orig(action);
+}
 
 - (NSArray *)actions
 {
@@ -1208,6 +1269,11 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 %end
 
 %hook YTActionSheetController
+
+- (void)addAction:(YTActionSheetAction *)action
+{
+    %orig(action);
+}
 
 - (NSArray *)actions
 {
@@ -1239,6 +1305,16 @@ static UICollectionViewCell *FeedCellForSourceView(UIView *sourceView)
 {
     NSArray *originalActions = %orig;
     return MDCBlockingActionsForSheet(self, originalActions);
+}
+
+- (void)addAction:(id)action
+{
+    %orig(action);
+}
+
+- (void)viewDidLoad
+{
+    %orig;
 }
 
 %end
