@@ -2,18 +2,14 @@ name: Build deb
 
 on:
   workflow_dispatch:
-    inputs:
-      scheme:
-        description: "rootless (Dopamine / palera1n rootless) or rootful"
-        type: choice
-        options:
-          - rootless
-          - rootful
-        default: rootless
 
 jobs:
   build:
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [rootless, rootful]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,7 +41,7 @@ jobs:
 
       - name: Build package
         run: |
-          if [ "${{ inputs.scheme }}" = "rootless" ]; then
+          if [ "${{ matrix.scheme }}" = "rootless" ]; then
             gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
           else
             gmake package FINALPACKAGE=1
@@ -54,5 +50,6 @@ jobs:
       - name: Upload deb
         uses: actions/upload-artifact@v4
         with:
-          name: Gonerino-${{ inputs.scheme }}
+          name: Gonerino-${{ matrix.scheme }}
           path: packages/*.deb
+          if-no-files-found: error
