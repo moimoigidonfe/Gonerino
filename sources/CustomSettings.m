@@ -963,7 +963,7 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
                                                      LocalizedString(@"Enter a channel ID (UC…), "
                                                                      @"@handle or channel URL"),
                                                      @"UC… / @handle / URL", ^(NSString *text) {
-                                                  NSMutableCharacterSet *separators =
+                                                        NSMutableCharacterSet *separators =
                                                              [NSMutableCharacterSet whitespaceAndNewlineCharacterSet];
                                                          [separators addCharactersInString:@",、"];
                                                          NSMutableArray<NSString *> *tokens = [NSMutableArray array];
