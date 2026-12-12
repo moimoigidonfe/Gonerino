@@ -65,6 +65,7 @@ static BOOL GNRKeepsPositionInSection(FeedDataSourceAdapter *adapter, NSInteger 
     }
     return section < (NSInteger) counts.count && counts[(NSUInteger) section].integerValue > 1;
 }
+
 static NSHashTable<FeedDataSourceAdapter *> *FeedAdapters(void)
 {
     static NSHashTable<FeedDataSourceAdapter *> *adapters;
@@ -780,19 +781,34 @@ static id EmptyFeedNode(void)
                 [NSMutableDictionary dictionaryWithCapacity:(NSUInteger) sourceCount];
             for (NSInteger sourceItem = 0; sourceItem < sourceCount; sourceItem++)
             {
-                if (filteringEnabled && !(GNRKeepItemPositions && sourceCount > 1))
+            if (filteringEnabled)
                 {
                     NSString *sourcePath =
                         FeedSourcePathKeyForItem((NSInteger) section, sourceItem);
-                    if (forcedBlockedMetadata[sourcePath])
-                        continue;
                     FeedMetadataRecord *metadata   = cachedPathMetadata[sourcePath];
                     NSString           *identifier = cachedSourceIdentityByPath[sourcePath];
                     metadata = MergedFeedMetadata(metadata, cachedIdentifierMetadata[identifier]);
                     metadata = MergedFeedMetadata(
                         metadata, [Util cachedFeedVideoMetadataForVideoID:identifier]);
-                    if ([Util nodeContainsBlockedVideo:[NSNull null] metadata:metadata])
+                    BOOL alreadyMarked = forcedBlockedMetadata[sourcePath] != nil;
+                    BOOL hidden = alreadyMarked ||
+                                  [Util nodeContainsBlockedVideo:[NSNull null] metadata:metadata];
+                    // 1項目だけのセクションは従来どおり一覧から抜く
+                    if (hidden && !(GNRKeepItemPositions && sourceCount > 1))
                         continue;
+                    // 複数並ぶセクションは抜かずに位置を記録し、高さ0のセルに差し替える
+                    if (hidden && !alreadyMarked && metadata)
+                    {
+                        BOOL reloadNeeded = NO;
+                        @synchronized(self)
+                        {
+                            self.forcedBlockedMetadataBySourcePath[sourcePath] = metadata;
+                            reloadNeeded = !self.performingFilteredReload;
+                        }
+                        // 表示済みのセルを差し替えるために再読み込みする
+                        if (reloadNeeded)
+                            [self queueFilteredReload];
+                    }
                 }
                 NSInteger visibleItem = (NSInteger) sourceItems.count;
                 [sourceItems addObject:@(sourceItem)];
@@ -1157,25 +1173,46 @@ static id EmptyFeedNode(void)
     atSourceIndexPath:(NSIndexPath *)indexPath
            identifier:(NSString *)identifier
 {
+BOOL      filteringEnabled = [self filteringEnabledForAdapter];
+    NSString *sourcePath       = FeedSourcePathKey(indexPath);
+    if (filteringEnabled && GNRKeepItemPositions)
+    {
+        BOOL markedHidden = NO;
+        @synchronized(self)
+        {
+            // 同じ位置に別の項目が来ていたら、古い記録は使わない
+            NSString *previousIdentity = self.sourceIdentityByPath[sourcePath];
+            if (identifier.length > 0 && previousIdentity.length > 0 &&
+                ![previousIdentity isEqualToString:identifier])
+                [self.forcedBlockedMetadataBySourcePath removeObjectForKey:sourcePath];
+            markedHidden = self.forcedBlockedMetadataBySourcePath[sourcePath] != nil;
+        }
+        // ブロック対象と判定済みの位置は、高さ0のセルを返す
+        if (markedHidden)
+            return EmptyFeedNode() ?: node;
+    }
     [self rememberNode:node atSourceIndexPath:indexPath identifier:identifier];
-    if (![self filteringEnabledForAdapter])
+    if (!filteringEnabled)
         return node;
     FeedMetadataRecord *metadata = [self metadataForNode:node];
     BOOL                blocked  = [Util nodeContainsBlockedVideo:node metadata:metadata];
-BOOL keepsPosition = GNRKeepsPositionInSection(self, indexPath.section);
-    if (!blocked && keepsPosition)
-    {
-        // 「Block video」などで位置ごと記録された項目も隠す
-        @synchronized(self)
-        {
-            blocked = self.forcedBlockedMetadataBySourcePath[FeedSourcePathKey(indexPath)] != nil;
-        }
-    }
     if (blocked)
     {
-        // 位置を保つセクションでは再読み込みせず、その場で高さ0のセルに差し替える
-        if (!keepsPosition && !self.performingFilteredReload)
+        if (GNRKeepsPositionInSection(self, indexPath.section))
+        {
+            // 次に数え直すときも同じ位置を隠したままにする
+            @synchronized(self)
+            {
+                self.forcedBlockedMetadataBySourcePath[sourcePath] =
+                    metadata ?: [[FeedMetadataRecord alloc] initWithVideoID:nil
+                                                                      title:nil
+                                                                    channel:nil];
+            }
+        }
+        else if (!self.performingFilteredReload)
+        {
             [self queueFilteredReload];
+        }
         return EmptyFeedNode() ?: node;
     }
     return node;
@@ -1651,3 +1688,4 @@ if (!self.performingFilteredReload &&
 }
 
 @end
+
