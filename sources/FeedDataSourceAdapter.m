@@ -1150,8 +1150,12 @@ static id EmptyFeedNode(void)
     BOOL                blocked  = [Util nodeContainsBlockedVideo:node metadata:metadata];
     if (blocked)
     {
-        if (self.performingFilteredReload)
-            return node;
+        // 次の再読み込みで必ず除外されるように位置を記録する
+        @synchronized(self)
+        {
+            self.forcedBlockedMetadataBySourcePath[FeedSourcePathKey(indexPath)] =
+                metadata ?: [[FeedMetadataRecord alloc] initWithVideoID:nil title:nil channel:nil];
+        }
         [self queueFilteredReload];
         return EmptyFeedNode() ?: node;
     }
