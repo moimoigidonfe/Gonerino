@@ -809,6 +809,8 @@ static NSDictionary *CachedActionVideoInfo(id sheet, UIView *sourceView, id sour
                                 [objc_getAssociatedObject(actionPlayer, ShortsResponseMetadataKey)
                                     dictionaryRepresentation]);
     }
+if ([(NSString *) info[@"id"] length] == 0 || [(NSString *) info[@"channel"] length] == 0)
+        MergeAvailableVideoInfo(info, FreshActionVideoInfo(sheet, sourceView, sourceNode));
     return info.copy;
 }
 
