@@ -1526,10 +1526,31 @@ static id EmptyFeedNode(void)
             self.performingFilteredReload = YES;
             self.filteredReloadPending    = NO;
         }
-        __weak FeedDataSourceAdapter *weakSelf = self;
-        void (^finishReload)(void)             = ^{
-            dispatch_async(dispatch_get_main_queue(),
-                           ^{ [weakSelf finishFilteredReloadWithToken:reloadToken]; });
+       __weak FeedDataSourceAdapter *weakSelf           = self;
+        __weak UICollectionView      *weakCollectionView = collectionView;
+        CGPoint                       savedOffset        = collectionView.contentOffset;
+        void (^finishReload)(void)                       = ^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UICollectionView *reloadedView = weakCollectionView;
+                if (reloadedView)
+                {
+                    CGFloat top     = -reloadedView.adjustedContentInset.top;
+                    CGFloat height  = reloadedView.bounds.size.height;
+                    CGFloat current = reloadedView.contentOffset.y;
+                    // 再読み込みで先頭に戻されたときだけ、元の位置に戻す
+                    if (savedOffset.y - top > height && current - top < 20.0)
+                    {
+                        CGFloat maximum =
+                            MAX(top, reloadedView.contentSize.height +
+                                         reloadedView.adjustedContentInset.bottom - height);
+                        [reloadedView
+                            setContentOffset:CGPointMake(savedOffset.x,
+                                                         MIN(savedOffset.y, maximum))
+                                    animated:NO];
+                    }
+                }
+                [weakSelf finishFilteredReloadWithToken:reloadToken];
+            });
         };
         @try
         {
