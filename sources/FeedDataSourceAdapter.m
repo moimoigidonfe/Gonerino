@@ -50,7 +50,21 @@ typedef id _Nullable (^FeedNodeBlock)(void);
 - (nullable id)collectionNodeObject;
 - (BOOL)filteringEnabledForAdapter;
 @end
+// YES: 項目が複数並ぶセクションでは、ブロック対象を抜かずに高さ0のセルへ差し替える
+// NO にすると従来の動作（項目を抜いて一覧全体を再読み込み）に戻る
+static const BOOL GNRKeepItemPositions = YES;
 
+static BOOL GNRKeepsPositionInSection(FeedDataSourceAdapter *adapter, NSInteger section)
+{
+    if (!GNRKeepItemPositions || !adapter || section < 0)
+        return NO;
+    NSArray<NSNumber *> *counts;
+    @synchronized(adapter)
+    {
+        counts = adapter.snapshot.sourceCounts;
+    }
+    return section < (NSInteger) counts.count && counts[(NSUInteger) section].integerValue > 1;
+}
 static NSHashTable<FeedDataSourceAdapter *> *FeedAdapters(void)
 {
     static NSHashTable<FeedDataSourceAdapter *> *adapters;
@@ -766,7 +780,7 @@ static id EmptyFeedNode(void)
                 [NSMutableDictionary dictionaryWithCapacity:(NSUInteger) sourceCount];
             for (NSInteger sourceItem = 0; sourceItem < sourceCount; sourceItem++)
             {
-                if (filteringEnabled)
+                if (filteringEnabled && !(GNRKeepItemPositions && sourceCount > 1))
                 {
                     NSString *sourcePath =
                         FeedSourcePathKeyForItem((NSInteger) section, sourceItem);
@@ -1148,11 +1162,20 @@ static id EmptyFeedNode(void)
         return node;
     FeedMetadataRecord *metadata = [self metadataForNode:node];
     BOOL                blocked  = [Util nodeContainsBlockedVideo:node metadata:metadata];
-if (blocked)
+BOOL keepsPosition = GNRKeepsPositionInSection(self, indexPath.section);
+    if (!blocked && keepsPosition)
     {
-        if (self.performingFilteredReload)
-            return EmptyFeedNode() ?: node;
-        [self queueFilteredReload];
+        // 「Block video」などで位置ごと記録された項目も隠す
+        @synchronized(self)
+        {
+            blocked = self.forcedBlockedMetadataBySourcePath[FeedSourcePathKey(indexPath)] != nil;
+        }
+    }
+    if (blocked)
+    {
+        // 位置を保つセクションでは再読み込みせず、その場で高さ0のセルに差し替える
+        if (!keepsPosition && !self.performingFilteredReload)
+            [self queueFilteredReload];
         return EmptyFeedNode() ?: node;
     }
     return node;
@@ -1300,7 +1323,9 @@ if (blocked)
     FeedMetadataRecord *metadata   = [self knownMetadataAtSourceIndexPath:sourceIndexPath
                                                                     model:model
                                                                identifier:identifier];
-    if (!self.performingFilteredReload && [Util nodeContainsBlockedVideo:model metadata:metadata])
+if (!self.performingFilteredReload &&
+        !GNRKeepsPositionInSection(self, sourceIndexPath.section) &&
+        [Util nodeContainsBlockedVideo:model metadata:metadata])
         [self queueFilteredReload];
     return model;
 }
