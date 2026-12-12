@@ -1148,14 +1148,10 @@ static id EmptyFeedNode(void)
         return node;
     FeedMetadataRecord *metadata = [self metadataForNode:node];
     BOOL                blocked  = [Util nodeContainsBlockedVideo:node metadata:metadata];
-    if (blocked)
+if (blocked)
     {
-        // 次の再読み込みで必ず除外されるように位置を記録する
-        @synchronized(self)
-        {
-            self.forcedBlockedMetadataBySourcePath[FeedSourcePathKey(indexPath)] =
-                metadata ?: [[FeedMetadataRecord alloc] initWithVideoID:nil title:nil channel:nil];
-        }
+        if (self.performingFilteredReload)
+            return EmptyFeedNode() ?: node;
         [self queueFilteredReload];
         return EmptyFeedNode() ?: node;
     }
@@ -1530,29 +1526,30 @@ static id EmptyFeedNode(void)
             self.performingFilteredReload = YES;
             self.filteredReloadPending    = NO;
         }
-       __weak FeedDataSourceAdapter *weakSelf           = self;
+      __weak FeedDataSourceAdapter *weakSelf           = self;
         __weak UICollectionView      *weakCollectionView = collectionView;
         CGPoint                       savedOffset        = collectionView.contentOffset;
-        void (^finishReload)(void)                       = ^{
+        void (^restoreOffset)(void)                      = ^{
+            UICollectionView *reloadedView = weakCollectionView;
+            if (!reloadedView)
+                return;
+            [reloadedView layoutIfNeeded];
+            CGFloat top     = -reloadedView.adjustedContentInset.top;
+            CGFloat height  = reloadedView.bounds.size.height;
+            CGFloat current = reloadedView.contentOffset.y;
+            // 1画面以上スクロールしていたのに先頭へ戻されたときだけ、元の位置に戻す
+            if (savedOffset.y - top <= height || current - top >= 20.0)
+                return;
+            CGFloat maximum = MAX(top, reloadedView.contentSize.height +
+                                           reloadedView.adjustedContentInset.bottom - height);
+            [reloadedView setContentOffset:CGPointMake(savedOffset.x, MIN(savedOffset.y, maximum))
+                                  animated:NO];
+        };
+        void (^finishReload)(void) = ^{
+            if (NSThread.isMainThread)
+                restoreOffset();
             dispatch_async(dispatch_get_main_queue(), ^{
-                UICollectionView *reloadedView = weakCollectionView;
-                if (reloadedView)
-                {
-                    CGFloat top     = -reloadedView.adjustedContentInset.top;
-                    CGFloat height  = reloadedView.bounds.size.height;
-                    CGFloat current = reloadedView.contentOffset.y;
-                    // 再読み込みで先頭に戻されたときだけ、元の位置に戻す
-                    if (savedOffset.y - top > height && current - top < 20.0)
-                    {
-                        CGFloat maximum =
-                            MAX(top, reloadedView.contentSize.height +
-                                         reloadedView.adjustedContentInset.bottom - height);
-                        [reloadedView
-                            setContentOffset:CGPointMake(savedOffset.x,
-                                                         MIN(savedOffset.y, maximum))
-                                    animated:NO];
-                    }
-                }
+                restoreOffset();
                 [weakSelf finishFilteredReloadWithToken:reloadToken];
             });
         };
