@@ -835,11 +835,6 @@ CreateCustomSettingsSplitDestination(YTSettingsViewController *settingsViewContr
 
 %hook YTWrapperSplitViewController
 
-- (void)didSelectCellAtIndexPath:(NSIndexPath *)indexPath
-{
-    %orig(indexPath);
-}
-
 - (void)setSecondViewController:(UIViewController *)viewController
 {
     UIViewController         *masterViewController = SettingsObjectValue(self, @"viewController");
@@ -859,49 +854,6 @@ CreateCustomSettingsSplitDestination(YTSettingsViewController *settingsViewContr
     %orig(viewController);
 }
 
-- (void)updateSplitPane
-{
-    %orig;
-}
-
-- (void)updateSplitPane_regular
-{
-    %orig;
-}
-
-- (void)updateSplitPane_compact
-{
-    %orig;
-}
-
-- (void)selectDefaultSecondaryPane
-{
-    %orig;
-}
-
-- (void)selectMatchingBlock
-{
-    %orig;
-}
-
-- (void)setSelectMatchingBlock:(id)block
-{
-    %orig(block);
-}
-
-- (void)showViewController:(UIViewController *)viewController sender:(id)sender
-{
-    %orig(viewController, sender);
-}
-
-%end
-
-%hook YTAppSettingsSectionItemActionController
-
-- (void)displaySettingsViewController:(UIViewController *)viewController
-{
-    %orig(viewController);
-}
 
 %end
 
