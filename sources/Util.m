@@ -1065,6 +1065,9 @@ static MetadataFieldRole MetadataRoleForKey(NSString *key, NSUInteger *priority)
 static void RecordField(NSMutableDictionary *result, NSMutableDictionary *priorities, NSString *key,
                         id value)
 {
+// 値がなければ何もしない（キーの判定を省いて軽くする）
+    if (!value)
+        return;
     NSUInteger        priority = 0;
     MetadataFieldRole role     = MetadataRoleForKey(key, &priority);
     if (role == MetadataFieldRoleNone)
