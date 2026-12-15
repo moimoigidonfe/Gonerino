@@ -494,6 +494,16 @@ static NSString *BlockChannelFromAction(NSString *videoID, NSString *channelName
             return nil;
         kind = @"name";
     }
+// 押した動画と、同じチャンネル名の動画をすぐ隠す（動画ブロックと同じ経路を通す）
+    if (videoID.length > 0 || channelName.length > 0)
+    {
+        FeedMetadataRecord *hint = [[FeedMetadataRecord alloc] initWithVideoID:videoID
+                                                                         title:nil
+                                                                       channel:channelName];
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:FeedFilterStateDidChangeNotification
+                          object:hint];
+    }
     NSString *display = channelName.length > 0 ? channelName : (channelID ?: handle);
     NSString *blocked = [NSString stringWithFormat:LocalizedString(@"Blocked %@"), display];
     return [NSString stringWithFormat:@"%@ [%@]", blocked, kind];
