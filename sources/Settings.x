@@ -5,7 +5,6 @@
 #import "CustomSettings.h"
 #import "Localization.h"
 #import "Settings.h"
-#import "FastHook.h"
 #import "Util.h"
 
 static void            *SettingsManagerAssociationKey   = &SettingsManagerAssociationKey;
@@ -1084,15 +1083,7 @@ CreateCustomSettingsSplitDestination(YTSettingsViewController *settingsViewContr
 
 %ctor
 {
-CFAbsoluteTime gnrHookStart = CFAbsoluteTimeGetCurrent();
     %init;
-    double gnrHookMs = (CFAbsoluteTimeGetCurrent() - gnrHookStart) * 1000.0;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (24.0 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-                       [Util showToast:[NSString stringWithFormat:@"Gonerino Settings.x: %@ ms",
-                                                                  @((long) gnrHookMs)]
-                              fromView:nil];
-                   });
     InstallLegacySettingsCategoryHook();
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SettingsIntegrationHostReady"
                                                         object:nil];
