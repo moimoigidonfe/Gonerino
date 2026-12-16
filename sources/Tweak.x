@@ -5,6 +5,7 @@
 #import "GonerinoActionList.h"
 #import "Localization.h"
 #import "Tweak.h"
+#import "FastHook.h"
 #import "UpdateChecker.h"
 
 static id                ValueForObjectKey(id object, NSString *key);
