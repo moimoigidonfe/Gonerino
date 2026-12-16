@@ -5,7 +5,6 @@
 #import "GonerinoActionList.h"
 #import "Localization.h"
 #import "Tweak.h"
-#import "FastHook.h"
 #import "UpdateChecker.h"
 
 static id                ValueForObjectKey(id object, NSString *key);
@@ -1863,15 +1862,7 @@ static void RefreshNavigationButtons(void)
 
 %ctor
 {
-CFAbsoluteTime gnrHookStart = CFAbsoluteTimeGetCurrent();
     %init;
-    double gnrHookMs = (CFAbsoluteTimeGetCurrent() - gnrHookStart) * 1000.0;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (20.0 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-                       [Util showToast:[NSString stringWithFormat:@"Gonerino Tweak.x: %@ ms",
-                                                                  @((long) gnrHookMs)]
-                              fromView:nil];
-                   });
     GonerinoStartUpdateChecker();
     [[NSNotificationCenter defaultCenter]
         addObserverForName:FeedFilterStateDidChangeNotification
