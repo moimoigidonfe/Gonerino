@@ -5,6 +5,7 @@
 #import "CustomSettings.h"
 #import "Localization.h"
 #import "Settings.h"
+#import "FastHook.h"
 #import "Util.h"
 
 static void            *SettingsManagerAssociationKey   = &SettingsManagerAssociationKey;
