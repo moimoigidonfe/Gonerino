@@ -312,7 +312,6 @@ static NSString *TrimmedWord(id value)
 {
     [[NSUserDefaults standardUserDefaults] setObject:[self.blockedWordSet allObjects]
                                               forKey:@"GonerinoBlockedWords"];
-    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 - (void)setBlockedWords:(NSArray<NSString *> *)words
