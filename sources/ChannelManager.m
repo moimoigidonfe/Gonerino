@@ -423,7 +423,6 @@ static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     [defaults setObject:[self.entries allObjects] forKey:BlockedChannelsDefaultsKey];
     [defaults setObject:[self.labels copy] forKey:ChannelLabelsDefaultsKey];
-    [defaults synchronize];
 }
 
 - (void)setBlockedChannels:(NSArray<NSString *> *)channels
