@@ -21,16 +21,29 @@ static BOOL IsGeneratedActionLabel(NSString *channel)
 
 static NSString *ChannelLookupKey(NSString *channel)
 {
-    NSString        *normalized        = TrimmedChannelText(channel).lowercaseString;
-    NSMutableString *key               = [NSMutableString stringWithCapacity:normalized.length];
-    NSCharacterSet  *allowedCharacters = [NSCharacterSet alphanumericCharacterSet];
-    for (NSUInteger index = 0; index < normalized.length; index++)
-    {
-        unichar character = [normalized characterAtIndex:index];
-        if ([allowedCharacters characterIsMember:character])
-            [key appendFormat:@"%C", character];
-    }
-    return key.copy;
+    NSString *normalized =
+        TrimmedChannelText(channel).lowercaseString;
+
+    if (normalized.length == 0)
+        return @"";
+
+    static NSCharacterSet *invalidCharacters;
+    static dispatch_once_t onceToken;
+
+    dispatch_once(&onceToken, ^{
+        invalidCharacters =
+            [[NSCharacterSet alphanumericCharacterSet]
+                invertedSet];
+    });
+
+    // 記号などが含まれていなければそのまま返す
+    if ([normalized rangeOfCharacterFromSet:invalidCharacters]
+            .location == NSNotFound)
+        return normalized;
+
+    return [[normalized
+        componentsSeparatedByCharactersInSet:invalidCharacters]
+            componentsJoinedByString:@""];
 }
 
 static NSRegularExpression *CachedRegex(NSString *pattern, NSRegularExpressionOptions options)
@@ -118,10 +131,24 @@ static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions
 {
     if (entry.length == 0)
         return GNRChannelEntryKindName;
-    if ([[self channelIDFromInput:entry] isEqualToString:entry])
+
+    // チャンネルIDはUCから始まる24文字
+    if (entry.length == 24 &&
+        [entry hasPrefix:@"UC"] &&
+        [[self channelIDFromInput:entry]
+            isEqualToString:entry])
+    {
         return GNRChannelEntryKindID;
-    if ([[self normalizedHandle:entry] isEqualToString:entry])
+    }
+
+    // 正規化済みハンドルは@から始まる
+    if ([entry hasPrefix:@"@"] &&
+        [[self normalizedHandle:entry]
+            isEqualToString:entry])
+    {
         return GNRChannelEntryKindHandle;
+    }
+
     return GNRChannelEntryKindName;
 }
 
