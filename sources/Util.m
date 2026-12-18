@@ -361,6 +361,12 @@ static BOOL HasCustomValueForKeyImplementation(id object)
 
 static id DirectNamedValue(id object, NSString *key)
 {
+    if (!object || object == [NSNull null] || key.length == 0)
+        return nil;
+
+    if ([object isKindOfClass:[NSDictionary class]])
+        return [(NSDictionary *)object objectForKey:key];
+
     id value = DirectObjectValue(object, key);
     if (value)
         return value;
