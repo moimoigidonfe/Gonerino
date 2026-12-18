@@ -705,7 +705,6 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
         @"GonerinoEnabled", @"GonerinoShowButton", @"GonerinoPeopleWatched", @"GonerinoMightLike"
     ];
     [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:keys[sender.tag]];
-    [[NSUserDefaults standardUserDefaults] synchronize];
     [Util refreshPreferenceSnapshot];
     [[NSNotificationCenter defaultCenter] postNotificationName:FeedFilterStateDidChangeNotification
                                                         object:nil];
@@ -714,7 +713,6 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
 - (void)updateCheckChanged:(UISwitch *)sender
 {
     [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:@"GonerinoCheckForUpdates"];
-    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 - (void)actionButtonTapped:(UIButton *)sender
@@ -754,7 +752,6 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
 {
     [[NSUserDefaults standardUserDefaults] setObject:TWEAK_VERSION
                                               forKey:@"GonerinoLastOpenedChangelogVersion"];
-    [[NSUserDefaults standardUserDefaults] synchronize];
     [self.tableView reloadData];
     ChangelogViewController *changelogViewController = [ChangelogViewController new];
     UINavigationController  *navigationController =
@@ -1066,7 +1063,6 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
                                                                          setInteger:index
                                                                              forKey:
                                                                                  @"GonerinoChannelBlockMode"];
-                                                                     [defaults synchronize];
                                                                      [weakList refreshEntries];
                                                                  }];
                                              }]];
@@ -1377,7 +1373,6 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
         [defaults setInteger:(mode >= 0 && mode <= 2) ? mode : 0
                       forKey:@"GonerinoChannelBlockMode"];
     }
-    [defaults synchronize];
     [Util refreshPreferenceSnapshot];
     [[NSNotificationCenter defaultCenter] postNotificationName:FeedFilterStateDidChangeNotification
                                                         object:nil];
