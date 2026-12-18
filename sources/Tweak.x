@@ -1863,7 +1863,6 @@ static void RefreshNavigationButtons(void)
                                     : [defaults boolForKey:@"GonerinoEnabled"];
     BOOL            newState  = !isEnabled;
     [defaults setBool:newState forKey:@"GonerinoEnabled"];
-    [defaults synchronize];
     [Util refreshPreferenceSnapshot];
 
     [[NSNotificationCenter defaultCenter] postNotificationName:FeedFilterStateDidChangeNotification
