@@ -964,7 +964,7 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
                                                                      @"@handle or channel URL"),
                                                      @"UC… / @handle / URL", ^(NSString *text) {
                                                         NSMutableCharacterSet *separators =
-                                                             [NSMutableCharacterSet whitespaceAndNewlineCharacterSet];
+                                                            [[NSCharacterSet whitespaceAndNewlineCharacterSet] mutableCopy];
                                                          [separators addCharactersInString:@",、"];
                                                          NSMutableArray<NSString *> *tokens = [NSMutableArray array];
                                                          for (NSString *part in [text componentsSeparatedByCharactersInSet:separators])
@@ -983,17 +983,29 @@ static NSAttributedString *RenderedGonerinoChangelog(void)
                                                                  break;
                                                              }
                                                          }
-                                                         NSArray<NSString *> *inputs = allIdentifiers ? tokens : @[ text ];
                                                          BOOL addedName = NO;
-                                                         for (NSString *input in inputs)
-                                                         {
-                                                             NSString *entry = [ChannelManager normalizedEntryFromInput:input];
-                                                             if (!entry)
-                                                                 continue;
-                                                             [[ChannelManager sharedInstance] addBlockedChannel:entry];
-                                                             if ([ChannelManager kindOfEntry:entry] == GNRChannelEntryKindName)
-                                                                 addedName = YES;
-                                                         }
+
+                                                        if (allIdentifiers)
+                                                        {
+                                                            [[ChannelManager sharedInstance]
+                                                                addBlockedChannels:tokens
+                                                                             label:nil];
+                                                        }
+                                                        else
+                                                        {
+                                                            NSString *entry =
+                                                                [ChannelManager normalizedEntryFromInput:text];
+                                                        
+                                                            if (entry.length > 0)
+                                                            {
+                                                                [[ChannelManager sharedInstance]
+                                                                    addBlockedChannel:entry];
+                                                        
+                                                                addedName =
+                                                                    [ChannelManager kindOfEntry:entry] ==
+                                                                    GNRChannelEntryKindName;
+                                                            }
+                                                        }
                                                          if (addedName)
                                                              ShowToast(weakSelf, LocalizedString(@"Added as a channel name "
                                                                                                  @"(not an ID or handle)"));
