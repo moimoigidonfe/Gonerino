@@ -1300,20 +1300,29 @@ static void RecordElementRendererData(NSMutableDictionary *result, NSMutableDict
     static const char imageWebpPrefix[]     = "https://i.ytimg.com/vi_webp/";
     NSUInteger        imagePrefixLength     = sizeof(imagePrefix) - 1;
     NSUInteger        imageWebpPrefixLength = sizeof(imageWebpPrefix) - 1;
-    for (NSUInteger index = 0; index + imagePrefixLength + 11 <= limit; index++)
+if ([priorities[@"id"] unsignedIntegerValue] < 100)
     {
-        NSUInteger identifierOffset = 0;
-        if (memcmp(bytes + index, imagePrefix, imagePrefixLength) == 0)
-            identifierOffset = index + imagePrefixLength;
-        else if (index + imageWebpPrefixLength + 11 <= limit &&
-                 memcmp(bytes + index, imageWebpPrefix, imageWebpPrefixLength) == 0)
-            identifierOffset = index + imageWebpPrefixLength;
-        if (identifierOffset == 0)
-            continue;
-        NSString *identifier = [[NSString alloc] initWithBytes:bytes + identifierOffset
-                                                        length:11
-                                                      encoding:NSUTF8StringEncoding];
-        RecordField(result, priorities, @"videoId", identifier);
+        for (NSUInteger index = 0; index + imagePrefixLength + 11 <= limit; index++)
+        {
+            if (bytes[index] != 'h')
+                continue;
+
+            NSUInteger identifierOffset;
+            if (memcmp(bytes + index, imagePrefix, imagePrefixLength) == 0)
+                identifierOffset = index + imagePrefixLength;
+            else if (index + imageWebpPrefixLength + 11 <= limit &&
+                     memcmp(bytes + index, imageWebpPrefix, imageWebpPrefixLength) == 0)
+                identifierOffset = index + imageWebpPrefixLength;
+            else
+                continue;
+
+            NSString *identifier = [[NSString alloc] initWithBytes:bytes + identifierOffset
+                                                            length:11
+                                                          encoding:NSUTF8StringEncoding];
+            RecordField(result, priorities, @"videoId", identifier);
+            if ([priorities[@"id"] unsignedIntegerValue] >= 100)
+                break;
+        }
     }
 
     RecordRendererExtensionText(result, priorities, bytes, limit);
@@ -1743,12 +1752,26 @@ static void RecordDirectMetadataFields(id object, NSMutableDictionary *result,
         ];
     });
 
-    for (NSString *key in videoKeys)
-        RecordField(result, priorities, key, DirectNamedValue(object, key));
-    for (NSString *key in titleKeys)
-        RecordField(result, priorities, key, DirectNamedValue(object, key));
-    for (NSString *key in channelKeys)
-        RecordField(result, priorities, key, DirectNamedValue(object, key));
+ NSArray<NSString *> *const groups[] = {videoKeys, titleKeys, channelKeys};
+    NSString *const fields[] = {@"id", @"title", @"channel"};
+
+    for (NSUInteger i = 0; i < 3; i++)
+    {
+        NSString *field = fields[i];
+        if ([priorities[field] unsignedIntegerValue] >= 100)
+            continue;
+
+        for (NSString *key in groups[i])
+        {
+            id value = DirectNamedValue(object, key);
+            if (!value)
+                continue;
+
+            RecordField(result, priorities, key, value);
+            if ([priorities[field] unsignedIntegerValue] >= 100)
+                break;
+        }
+    }
 
     RecordPlayableEntryDescription(result, priorities, object);
 }
