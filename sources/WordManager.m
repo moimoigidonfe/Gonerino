@@ -85,29 +85,38 @@ static NSString *TrimmedWord(id value)
     return rule;
 }
 
-- (BOOL)matchesText:(NSString *)text lowercase:(NSString *)lowercase
+- (BOOL)matchesText:(NSString *)text
 {
     if (text.length == 0)
         return NO;
+
     if (self.regex)
-        return [self.regex rangeOfFirstMatchInString:text
-                                             options:0
-                                               range:NSMakeRange(0, text.length)]
-                   .location != NSNotFound;
+    {
+        NSRange range =
+            [self.regex rangeOfFirstMatchInString:text
+                                          options:0
+                                            range:NSMakeRange(0, text.length)];
+
+        return range.location != NSNotFound;
+    }
+
     return [text rangeOfString:self.literal
-                       options:NSCaseInsensitiveSearch | NSWidthInsensitiveSearch]
+                       options:NSCaseInsensitiveSearch |
+                               NSWidthInsensitiveSearch]
                .location != NSNotFound;
 }
 
 - (BOOL)matchesTitle:(NSString *)title
-      lowercaseTitle:(NSString *)lowercaseTitle
              channel:(NSString *)channel
-    lowercaseChannel:(NSString *)lowercaseChannel
 {
-    if (self.scope != GNRWordScopeChannel && [self matchesText:title lowercase:lowercaseTitle])
+    if (self.scope != GNRWordScopeChannel &&
+        [self matchesText:title])
         return YES;
-    if (self.scope != GNRWordScopeTitle && [self matchesText:channel lowercase:lowercaseChannel])
+
+    if (self.scope != GNRWordScopeTitle &&
+        [self matchesText:channel])
         return YES;
+
     return NO;
 }
 
@@ -212,8 +221,9 @@ static NSString *TrimmedWord(id value)
 - (void)addBlockedWord:(NSString *)word
 {
     NSString *normalizedWord = TrimmedWord(word);
-    if (normalizedWord.length == 0)
-        return;
+    if (normalizedWord.length == 0 ||
+    [self.blockedWordSet containsObject:normalizedWord])
+    return;
     [self.blockedWordSet addObject:normalizedWord];
     [self rebuildRules];
     [self saveBlockedWords];
@@ -223,8 +233,9 @@ static NSString *TrimmedWord(id value)
 
 - (void)removeBlockedWord:(NSString *)word
 {
-    if (!word)
-        return;
+    if (word.length == 0 ||
+    ![self.blockedWordSet containsObject:word])
+    return;
     [self.blockedWordSet removeObject:word];
     [self rebuildRules];
     [self saveBlockedWords];
@@ -237,51 +248,63 @@ static NSString *TrimmedWord(id value)
     return [self isBlockedTitle:text channel:nil];
 }
 
-- (BOOL)isBlockedTitle:(NSString *)title channel:(NSString *)channel
+- (BOOL)isBlockedTitle:(NSString *)title
+               channel:(NSString *)channel
 {
     GNRWordRuleSet *ruleSet = self.ruleSet;
+
     if (ruleSet.blockRules.count == 0)
         return NO;
-    NSString *titleText   = [title isKindOfClass:[NSString class]] ? title : @"";
-    NSString *channelText = [channel isKindOfClass:[NSString class]] ? channel : @"";
+
+    NSString *titleText =
+        [title isKindOfClass:[NSString class]] ? title : @"";
+
+    NSString *channelText =
+        [channel isKindOfClass:[NSString class]] ? channel : @"";
+
     if (titleText.length == 0 && channelText.length == 0)
         return NO;
 
-    NSString *cacheKey = [NSString stringWithFormat:@"%@\n%@", titleText, channelText];
-    NSNumber *cached   = [ruleSet.resultCache objectForKey:cacheKey];
+    NSString *cacheKey =
+        [NSString stringWithFormat:@"%lu:%@%@",
+                                   (unsigned long)titleText.length,
+                                   titleText,
+                                   channelText];
+
+    NSNumber *cached =
+        [ruleSet.resultCache objectForKey:cacheKey];
+
     if (cached)
         return cached.boolValue;
 
-    NSString *lowercaseTitle   = titleText.lowercaseString;
-    NSString *lowercaseChannel = channelText.lowercaseString;
-    BOOL      excepted         = NO;
-    for (GNRWordRule *rule in ruleSet.exceptionRules)
+    BOOL blocked = NO;
+
+    // 先にブロック対象かどうかを判定
+    for (GNRWordRule *rule in ruleSet.blockRules)
     {
-        if ([rule matchesTitle:titleText
-                  lowercaseTitle:lowercaseTitle
-                         channel:channelText
-                lowercaseChannel:lowercaseChannel])
+        if ([rule matchesTitle:titleText channel:channelText])
         {
-            excepted = YES;
+            blocked = YES;
             break;
         }
     }
-    BOOL blocked = NO;
-    if (!excepted)
+
+    // ブロック対象に該当した場合だけ例外ルールを確認
+    if (blocked)
     {
-        for (GNRWordRule *rule in ruleSet.blockRules)
+        for (GNRWordRule *rule in ruleSet.exceptionRules)
         {
-            if ([rule matchesTitle:titleText
-                      lowercaseTitle:lowercaseTitle
-                             channel:channelText
-                    lowercaseChannel:lowercaseChannel])
+            if ([rule matchesTitle:titleText channel:channelText])
             {
-                blocked = YES;
+                blocked = NO;
                 break;
             }
         }
     }
-    [ruleSet.resultCache setObject:@(blocked) forKey:cacheKey];
+
+    [ruleSet.resultCache setObject:@(blocked)
+                            forKey:cacheKey];
+
     return blocked;
 }
 
