@@ -25,8 +25,20 @@ static NSDictionary     *FreshActionVideoInfo(id sheet, UIView *sourceView, id s
 static void              AddBlockingActions(id sheet, YTActionSheetAction *originalAction);
 static UICollectionView *FeedCollectionViewForSourceView(UIView *sourceView);
 
+static const BOOL GNRBypassFeedForTest = NO;
+
+static BOOL GNRNodeViewNotLoaded(id object)
+{
+    SEL check = sel_registerName("isNodeLoaded");
+    return [object respondsToSelector:check] &&
+           !((BOOL (*)(id, SEL))objc_msgSend)(object, check);
+}
+
 static BOOL IsShortsDataSourceOrView(id view, id dataSource)
 {
+    if (GNRBypassFeedForTest || !dataSource ||
+        [FeedDataSourceAdapter isAdapter:dataSource])
+        return YES;
     Class reelDataSourceClass = NSClassFromString(@"YTReelDataSource");
     if (reelDataSourceClass && [dataSource isKindOfClass:reelDataSourceClass])
         return YES;
@@ -69,6 +81,9 @@ static void PrepareFeedDataSourceForReload(UICollectionView *collectionView)
 
 static void PrepareCollectionNodeForReload(id collectionNode)
 {
+    if (GNRBypassFeedForTest || GNRNodeViewNotLoaded(collectionNode))
+        return;
+
     id collectionView = ExplicitObjectValue(collectionNode, @"collectionView");
     if (![collectionView isKindOfClass:[UICollectionView class]])
         collectionView = ExplicitObjectValue(collectionNode, @"view");
@@ -295,8 +310,16 @@ static UIViewController *ViewControllerForObject(id object)
 
 static id ShortsPlayerForObject(id object)
 {
-    UIView *view =
-        [object isKindOfClass:[UIView class]] ? object : ExplicitObjectValue(object, @"view");
+ if (!object)
+        return nil;
+
+    UIView *view = nil;
+    if ([object isKindOfClass:[UIView class]])
+        view = object;
+    else if ([object isKindOfClass:[UIViewController class]])
+        view = [(UIViewController *)object viewIfLoaded];
+    else if (!GNRNodeViewNotLoaded(object))
+        view = ExplicitObjectValue(object, @"view");
     NSMutableArray *pending = [NSMutableArray array];
     if (view)
         [pending addObject:view];
