@@ -21,6 +21,9 @@ typedef NS_ENUM(NSInteger, GNRChannelEntryKind) {
 - (NSArray<NSString *> *)blockedChannels;
 - (void)addBlockedChannel:(NSString *)channelName;
 - (void)addBlockedChannel:(NSString *)channelName label:(NSString *)label;
+// 複数チャンネルをまとめて登録し、保存と通知を1回に集約する
+- (void)addBlockedChannels:(NSArray<NSString *> *)channels
+                     label:(NSString *)label;
 - (void)removeBlockedChannel:(NSString *)channelName;
 - (BOOL)isChannelBlocked:(NSString *)channelName;
 - (BOOL)isChannelBlockedWithID:(NSString *)channelID
