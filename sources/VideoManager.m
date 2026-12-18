@@ -97,12 +97,7 @@ static NSString *CleanVideoTitle(id value)
         @"channel" : CleanChannelName(channel)
     };
 
-    NSInteger existingIndex = [self.blockedVideoArray
-        indexOfObjectPassingTest:^BOOL(NSDictionary *obj, NSUInteger idx, BOOL *stop) {
-            return [obj[@"id"] isEqualToString:videoId];
-        }];
-
-    if (existingIndex == NSNotFound)
+   if (![self.blockedVideoIDLookup containsObject:videoId])
     {
         [self.blockedVideoArray addObject:videoInfo];
         NSMutableSet *lookup = [self.blockedVideoIDLookup mutableCopy];
