@@ -175,6 +175,7 @@ static NSString *ChannelKindDescription(NSString *entry)
             searchPlaceholder:(NSString *)searchPlaceholder
               entriesProvider:(NSArray<SettingsEntry *> * (^)(void) )entriesProvider;
 - (void)refreshEntries;
+- (void)applySearchFilter;
 @end
 
 @implementation SettingsListViewController
@@ -229,7 +230,6 @@ static NSString *ChannelKindDescription(NSString *entry)
     self.searchBar.frame            = CGRectMake(0.0, 0.0, self.tableView.bounds.size.width, 56.0);
     self.searchBar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     self.tableView.tableHeaderView  = self.searchBar;
-    [self refreshEntries];
 }
 
 - (void)viewDidLayoutSubviews
@@ -265,29 +265,55 @@ static NSString *ChannelKindDescription(NSString *entry)
 
 - (void)refreshEntries
 {
-    self.entries    = self.entriesProvider ? self.entriesProvider() : @[];
+    self.entries =
+        self.entriesProvider ? self.entriesProvider() : @[];
+
+    [self applySearchFilter];
+}
+
+- (void)applySearchFilter
+{
     NSString *query = self.searchBar.text;
+
     if (query.length == 0)
     {
         self.filteredEntries = self.entries;
     }
     else
     {
-        NSString *normalizedQuery = query.lowercaseString;
-        self.filteredEntries      = [self.entries
-            filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(
-                                                         SettingsEntry *entry,
-                                                         NSDictionary  *bindings) {
-                return [entry.title.lowercaseString containsString:normalizedQuery] ||
-                       [entry.subtitle.lowercaseString containsString:normalizedQuery];
-            }]];
+        NSStringCompareOptions options =
+            NSCaseInsensitiveSearch |
+            NSWidthInsensitiveSearch;
+
+        self.filteredEntries =
+            [self.entries filteredArrayUsingPredicate:
+                [NSPredicate predicateWithBlock:
+                    ^BOOL(SettingsEntry *entry,
+                          __unused NSDictionary *bindings)
+                    {
+                        if (entry.title.length > 0 &&
+                            [entry.title rangeOfString:query
+                                             options:options]
+                                .location != NSNotFound)
+                            return YES;
+
+                        if (entry.subtitle.length > 0 &&
+                            [entry.subtitle rangeOfString:query
+                                                options:options]
+                                .location != NSNotFound)
+                            return YES;
+
+                        return NO;
+                    }]];
     }
+
     [self.tableView reloadData];
 }
 
-- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText
+- (void)searchBar:(UISearchBar *)searchBar
+    textDidChange:(NSString *)searchText
 {
-    [self refreshEntries];
+    [self applySearchFilter];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
