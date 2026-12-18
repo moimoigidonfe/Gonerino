@@ -144,7 +144,6 @@ static NSString *CleanVideoTitle(id value)
 {
     [[NSUserDefaults standardUserDefaults] setObject:self.blockedVideoArray
                                               forKey:@"GonerinoBlockedVideos"];
-    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 - (void)setBlockedVideos:(NSArray<NSDictionary *> *)videos
