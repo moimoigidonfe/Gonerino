@@ -133,17 +133,42 @@ static NSMapTable *FeedNodeToPathMap(void)
                   capacity:0];
 }
 
-static FeedMetadataRecord *MergedFeedMetadata(FeedMetadataRecord *primary,
-                                              FeedMetadataRecord *secondary)
+static FeedMetadataRecord *MergedFeedMetadata(
+    FeedMetadataRecord *primary,
+    FeedMetadataRecord *secondary)
 {
     if (!primary)
         return secondary;
-    if (!secondary)
+
+    if (!secondary || primary == secondary)
         return primary;
+
+    // 補完できる情報がなければ既存オブジェクトを再利用
+    BOOL needsVideoID =
+        primary.videoID.length == 0 &&
+        secondary.videoID.length > 0;
+
+    BOOL needsTitle =
+        primary.title.length == 0 &&
+        secondary.title.length > 0;
+
+    BOOL needsChannel =
+        primary.channel.length == 0 &&
+        secondary.channel.length > 0;
+
+    if (!needsVideoID && !needsTitle && !needsChannel)
+        return primary;
+
     return [[FeedMetadataRecord alloc]
-        initWithVideoID:primary.videoID.length > 0 ? primary.videoID : secondary.videoID
-                  title:primary.title.length > 0 ? primary.title : secondary.title
-                channel:primary.channel.length > 0 ? primary.channel : secondary.channel];
+        initWithVideoID:needsVideoID
+                            ? secondary.videoID
+                            : primary.videoID
+                  title:needsTitle
+                            ? secondary.title
+                            : primary.title
+                channel:needsChannel
+                            ? secondary.channel
+                            : primary.channel];
 }
 
 static FeedMetadataRecord *MetadataWithIdentifier(NSString           *identifier,
@@ -165,7 +190,7 @@ StoreIdentifierMetadata(NSMutableDictionary<NSString *, FeedMetadataRecord *> *m
     if (identifier.length == 0 || !metadata)
         return;
     if (!metadataByIdentifier[identifier] && metadataByIdentifier.count >= 512)
-        [metadataByIdentifier removeObjectForKey:metadataByIdentifier.allKeys.firstObject];
+        [metadataByIdentifier removeObjectForKey:metadataByIdentifier.keyEnumerator.nextObject];
     metadataByIdentifier[identifier] = metadata;
 }
 
@@ -176,7 +201,7 @@ StoreSourcePathMetadata(NSMutableDictionary<NSString *, FeedMetadataRecord *> *m
     if (sourcePath.length == 0 || !metadata)
         return;
     if (!metadataBySourcePath[sourcePath] && metadataBySourcePath.count >= 1024)
-        [metadataBySourcePath removeObjectForKey:metadataBySourcePath.allKeys.firstObject];
+        [metadataBySourcePath removeObjectForKey:metadataBySourcePath.keyEnumerator.nextObject];
     metadataBySourcePath[sourcePath] = metadata;
 }
 
@@ -186,7 +211,7 @@ static void StoreSourceIdentity(NSMutableDictionary<NSString *, NSString *> *sou
     if (sourcePath.length == 0 || identity.length == 0)
         return;
     if (!sourceIdentityByPath[sourcePath] && sourceIdentityByPath.count >= 1024)
-        [sourceIdentityByPath removeObjectForKey:sourceIdentityByPath.allKeys.firstObject];
+        [sourceIdentityByPath removeObjectForKey:sourceIdentityByPath.keyEnumerator.nextObject];
     sourceIdentityByPath[sourcePath] = identity;
 }
 
@@ -1269,21 +1294,52 @@ BOOL      filteringEnabled = [self filteringEnabledForAdapter];
     return (NSInteger)[self snapshotForCountRequest].sourceItemsBySection.count;
 }
 
+- (NSInteger)gnr_numberOfItemsInSection:(NSInteger)section
+{
+    if (section < 0)
+        return 0;
+
+    FeedCollectionSnapshot *snapshot = [self currentSnapshot];
+
+    // キャッシュが有効なら、問い合わせられたセクションだけ確認
+    if (snapshot &&
+        section < (NSInteger)snapshot.sourceCounts.count &&
+        [self sourceSectionCount] == (NSInteger)snapshot.sourceCounts.count)
+    {
+        NSInteger sourceCount =
+            [self sourceItemCountForSection:section];
+
+        NSInteger cachedCount =
+            snapshot.sourceCounts[(NSUInteger)section].integerValue;
+
+        if (sourceCount == cachedCount &&
+            snapshot == [self currentSnapshot])
+        {
+            return (NSInteger)
+                snapshot.sourceItemsBySection[(NSUInteger)section].count;
+        }
+    }
+
+    // 初回、設定変更、項目数変更などの場合は従来どおり再構築
+    snapshot = [self snapshotForCountRequest];
+
+    if (section >= (NSInteger)snapshot.sourceItemsBySection.count)
+        return 0;
+
+    return (NSInteger)
+        snapshot.sourceItemsBySection[(NSUInteger)section].count;
+}
+
 - (NSInteger)collectionView:(UICollectionView *)collectionView
      numberOfItemsInSection:(NSInteger)section
 {
-    FeedCollectionSnapshot *snapshot = [self snapshotForCountRequest];
-    return section >= 0 && section < (NSInteger) snapshot.sourceItemsBySection.count
-               ? (NSInteger) snapshot.sourceItemsBySection[(NSUInteger) section].count
-               : 0;
+    return [self gnr_numberOfItemsInSection:section];
 }
 
-- (NSInteger)collectionNode:(id)collectionNode numberOfItemsInSection:(NSInteger)section
+- (NSInteger)collectionNode:(id)collectionNode
+     numberOfItemsInSection:(NSInteger)section
 {
-    FeedCollectionSnapshot *snapshot = [self snapshotForCountRequest];
-    return section >= 0 && section < (NSInteger) snapshot.sourceItemsBySection.count
-               ? (NSInteger) snapshot.sourceItemsBySection[(NSUInteger) section].count
-               : 0;
+    return [self gnr_numberOfItemsInSection:section];
 }
 
 - (id)collectionView:(UICollectionView *)collectionView
