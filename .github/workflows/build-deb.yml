@@ -16,6 +16,17 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Apply Gonerino performance patch
+        run: python3 scripts/gnr_fast.py
+
+      - name: Upload modified source files
+        if: matrix.scheme == 'rootless'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gonerino-Modified-Sources
+          path: gnr-modified/
+          if-no-files-found: error
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
