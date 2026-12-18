@@ -256,6 +256,12 @@ static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions
     NSMutableSet<NSString *> *newNameKeys =
         [NSMutableSet set];
 
+    NSMutableSet<NSString *> *newIDs =
+        [NSMutableSet set];
+
+    NSMutableSet<NSString *> *newHandles =
+        [NSMutableSet set];
+
     for (id value in channels)
     {
         NSString *entry =
@@ -291,13 +297,42 @@ static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions
         if (![self.entries containsObject:entry])
         {
             [self.entries addObject:entry];
+
+            if (kind == GNRChannelEntryKindID)
+                [newIDs addObject:entry];
+            else if (kind == GNRChannelEntryKindHandle)
+                [newHandles addObject:entry];
+
             entriesChanged = YES;
         }
     }
 
-    // 登録内容が変わった場合だけ検索用セットを再構築
+// 既存の登録内容を再解析せず、新規登録分だけ追加する
     if (entriesChanged)
-        [self rebuildLookups];
+    {
+        if (newIDs.count > 0)
+        {
+            self.idLookup =
+                [self.idLookup setByAddingObjectsFromSet:newIDs];
+        }
+
+        if (newHandles.count > 0)
+        {
+            self.handleLookup =
+                [self.handleLookup setByAddingObjectsFromSet:newHandles];
+        }
+
+        if (newNameKeys.count > 0)
+        {
+            [newNameKeys removeObject:@""];
+
+            if (newNameKeys.count > 0)
+            {
+                self.nameLookup =
+                    [self.nameLookup setByAddingObjectsFromSet:newNameKeys];
+            }
+        }
+    }
 
     // 保存は一括登録全体で1回だけ
     if (entriesChanged || labelsChanged)
