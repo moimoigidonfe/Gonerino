@@ -201,39 +201,97 @@ static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions
     [self addBlockedChannel:channelName label:nil];
 }
 
-- (void)addBlockedChannel:(NSString *)channelName label:(NSString *)label
+- (void)addBlockedChannel:(NSString *)channelName
+                    label:(NSString *)label
 {
-    NSString *entry = [ChannelManager normalizedEntryFromInput:channelName];
-    if (!entry)
+    if (channelName.length == 0)
         return;
-    GNRChannelEntryKind kind    = [ChannelManager kindOfEntry:entry];
-    BOOL                changed = NO;
-    if (![self isChannelBlocked:entry])
-    {
-        [self.entries addObject:entry];
-        changed = YES;
-    }
+
+    [self addBlockedChannels:@[channelName] label:label];
+}
+
+- (void)addBlockedChannels:(NSArray<NSString *> *)channels
+                     label:(NSString *)label
+{
+    if (channels.count == 0)
+        return;
+
     NSString *cleanLabel = TrimmedChannelText(label);
-    if (kind != GNRChannelEntryKindName && cleanLabel.length > 0 &&
-        !IsGeneratedActionLabel(cleanLabel) && ![cleanLabel isEqualToString:entry] &&
-        ![self.labels[entry] isEqualToString:cleanLabel])
+
+    if (IsGeneratedActionLabel(cleanLabel))
+        cleanLabel = nil;
+
+    BOOL entriesChanged = NO;
+    BOOL labelsChanged = NO;
+
+    NSString *singleName = nil;
+
+    NSMutableSet<NSString *> *newNameKeys =
+        [NSMutableSet set];
+
+    for (id value in channels)
     {
-        self.labels[entry] = cleanLabel;
-        changed            = YES;
+        NSString *entry =
+            [ChannelManager normalizedEntryFromInput:value];
+
+        if (entry.length == 0)
+            continue;
+
+        GNRChannelEntryKind kind =
+            [ChannelManager kindOfEntry:entry];
+
+        if (kind == GNRChannelEntryKindName)
+        {
+            NSString *key = ChannelLookupKey(entry);
+
+            if ([self.nameLookup containsObject:key] ||
+                [newNameKeys containsObject:key])
+                continue;
+
+            [newNameKeys addObject:key];
+
+            if (channels.count == 1)
+                singleName = entry;
+        }
+        else if (cleanLabel.length > 0 &&
+                 ![cleanLabel isEqualToString:entry] &&
+                 ![self.labels[entry] isEqualToString:cleanLabel])
+        {
+            self.labels[entry] = cleanLabel;
+            labelsChanged = YES;
+        }
+
+        if (![self.entries containsObject:entry])
+        {
+            [self.entries addObject:entry];
+            entriesChanged = YES;
+        }
     }
-    if (changed)
-    {
+
+    // 登録内容が変わった場合だけ検索用セットを再構築
+    if (entriesChanged)
         [self rebuildLookups];
+
+    // 保存は一括登録全体で1回だけ
+    if (entriesChanged || labelsChanged)
         [self saveBlockedChannels];
+
+    if (!entriesChanged)
+        return;
+
+    FeedMetadataRecord *metadata = nil;
+
+    if (singleName.length > 0)
+    {
+        metadata = [[FeedMetadataRecord alloc]
+            initWithVideoID:nil
+                      title:nil
+                    channel:singleName];
     }
-    // 名前登録のときだけ従来どおり名前付きで通知する。ID・ハンドルは全体を再評価させる
-    FeedMetadataRecord *metadata =
-        kind == GNRChannelEntryKindName ? [[FeedMetadataRecord alloc] initWithVideoID:nil
-                                                                                title:nil
-                                                                              channel:entry]
-                                        : nil;
-    [[NSNotificationCenter defaultCenter] postNotificationName:FeedFilterStateDidChangeNotification
-                                                        object:metadata];
+
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:FeedFilterStateDidChangeNotification
+                      object:metadata];
 }
 
 - (void)removeBlockedChannel:(NSString *)channelName
