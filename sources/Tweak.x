@@ -475,16 +475,27 @@ static NSString *BlockChannelFromAction(NSString *videoID, NSString *channelName
 
     ChannelManager *manager = [ChannelManager sharedInstance];
     NSString       *kind    = nil;
-    if (saveID)
-    {
-        [manager addBlockedChannel:channelID label:channelName];
-        kind = @"ID";
-    }
-    if (saveHandle)
-    {
-        [manager addBlockedChannel:handle label:channelName];
-        kind = kind ? @"ID + handle" : @"handle";
-    }
+   if (saveID && saveHandle)
+{
+    [manager addBlockedChannels:@[channelID, handle]
+                          label:channelName];
+
+    kind = @"ID + handle";
+}
+else if (saveID)
+{
+    [manager addBlockedChannel:channelID
+                         label:channelName];
+
+    kind = @"ID";
+}
+else if (saveHandle)
+{
+    [manager addBlockedChannel:handle
+                         label:channelName];
+
+    kind = @"handle";
+}
     if (!kind)
     {
         if (channelName.length == 0)
@@ -495,15 +506,22 @@ static NSString *BlockChannelFromAction(NSString *videoID, NSString *channelName
         kind = @"name";
     }
 // 押した動画と、同じチャンネル名の動画をすぐ隠す（動画ブロックと同じ経路を通す）
-    if (videoID.length > 0 || channelName.length > 0)
-    {
-        FeedMetadataRecord *hint = [[FeedMetadataRecord alloc] initWithVideoID:videoID
-                                                                         title:nil
-                                                                       channel:channelName];
-        [[NSNotificationCenter defaultCenter]
-            postNotificationName:FeedFilterStateDidChangeNotification
-                          object:hint];
-    }
+// ID・ハンドル登録時は同名の別チャンネルを巻き込まない
+NSString *hintChannel =
+    (saveID || saveHandle) ? nil : channelName;
+
+if (videoID.length > 0 || hintChannel.length > 0)
+{
+    FeedMetadataRecord *hint =
+        [[FeedMetadataRecord alloc]
+            initWithVideoID:videoID
+                      title:nil
+                    channel:hintChannel];
+
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:FeedFilterStateDidChangeNotification
+                      object:hint];
+}
     NSString *display = channelName.length > 0 ? channelName : (channelID ?: handle);
     NSString *blocked = [NSString stringWithFormat:LocalizedString(@"Blocked %@"), display];
     return [NSString stringWithFormat:@"%@ [%@]", blocked, kind];
