@@ -826,6 +826,269 @@ replace(
     "Log channel registration duration"
 )
 
+# ============================================================
+# X: Reduce unnecessary feed reloads and thumbnail flickering
+# ============================================================
+
+F = "FeedDataSourceAdapter.m"
+
+# False: conservative mode
+# True: preserve item positions in single-item sections too
+GNR_STABLE_SINGLE_SECTIONS = False
+
+# True: print actual filtered reload origins
+GNR_RELOAD_DIAGNOSTICS = True
+
+
+# X1: Declare reload helpers
+
+replace(
+    F,
+    '''- (BOOL)filteringEnabledForAdapter;''',
+    '''- (BOOL)filteringEnabledForAdapter;
+
+- (BOOL)gnrNeedsLateReload:(FeedMetadataRecord *)metadata
+                sourcePath:(NSString *)sourcePath;
+
+- (void)gnrQueueReloadFrom:(const char *)origin;''',
+    "Declare reload suppression helpers"
+)
+
+
+# X2: Do not request another reload for an already hidden video
+
+replace(
+    F,
+    '''- (void)rememberMetadata:(FeedMetadataRecord *)metadata forNode:(id)node
+{''',
+    '''- (BOOL)gnrNeedsLateReload:(FeedMetadataRecord *)metadata
+                sourcePath:(NSString *)sourcePath
+{
+    if (!metadata || sourcePath.length == 0)
+        return NO;
+
+    if (![self filteringEnabledForAdapter])
+        return NO;
+
+    @synchronized(self)
+    {
+        // A pending reload will evaluate the latest metadata.
+        if (self.performingFilteredReload || self.reloadQueued)
+            return NO;
+
+        // Ignore metadata superseded by a newer update.
+        FeedMetadataRecord *current =
+            self.metadataBySourcePath[sourcePath];
+
+        if (current != metadata)
+            return NO;
+
+        // This exact video has already been marked as hidden.
+        FeedMetadataRecord *marked =
+            self.forcedBlockedMetadataBySourcePath[sourcePath];
+
+        if (marked.videoID.length > 0 &&
+            metadata.videoID.length > 0 &&
+            [marked.videoID isEqualToString:metadata.videoID])
+            return NO;
+    }
+
+    // Preserve normal video, channel and word filtering.
+    return [Util nodeContainsBlockedVideo:[NSNull null]
+                                 metadata:metadata];
+}
+
+- (void)rememberMetadata:(FeedMetadataRecord *)metadata forNode:(id)node
+{''',
+    "Suppress duplicate reloads for hidden videos"
+)
+
+
+# X3: Apply the guarded reload check to node metadata
+
+section(
+    F,
+    '''    if (!self.performingFilteredReload && [Util nodeContainsBlockedVideo:[NSNull null]''',
+    '''
+}
+
+- (void)storeMetadata:''',
+    '''    if ([self gnrNeedsLateReload:mergedMetadata
+                        sourcePath:sourcePath])
+        [self queueFilteredReload];''',
+    "Avoid repeated reloads from node metadata updates"
+)
+
+
+# X4: Apply the same check to source-path metadata
+
+replace(
+    F,
+    '''    BOOL blocked = [Util nodeContainsBlockedVideo:[NSNull null] metadata:mergedMetadata];
+    if (!self.performingFilteredReload && blocked)
+        [self queueFilteredReload];''',
+    '''    if ([self gnrNeedsLateReload:mergedMetadata
+                        sourcePath:sourcePath])
+        [self queueFilteredReload];''',
+    "Avoid repeated reloads from source metadata updates"
+)
+
+
+# X5: A node that has not been created does not need replacing
+
+replace(
+    F,
+    '''                            reloadNeeded = !self.performingFilteredReload;''',
+    '''                            id existingNode =
+                                [self.nodeBySourcePath
+                                    objectForKey:sourcePath];
+
+                            reloadNeeded =
+                                !self.performingFilteredReload &&
+                                !self.reloadQueued &&
+                                existingNode != nil;''',
+    "Avoid reloads for nodes that have not been created"
+)
+
+
+# X6: Track the origin of automatic reload requests
+
+replace(
+    F,
+    '''[self queueFilteredReload];''',
+    '''[self gnrQueueReloadFrom:__func__];''',
+    "Track automatic reload origins",
+    expected=7
+)
+
+
+# X7: Keep the existing snapshot until the reload actually starts
+
+section(
+    F,
+    '''- (void)queueFilteredReload
+{''',
+    '''        if (self.performingFilteredReload)''',
+    '''- (void)queueFilteredReload
+{
+    [self gnrQueueReloadFrom:"Preference or block notification"];
+}
+
+- (void)gnrQueueReloadFrom:(const char *)origin
+{
+    if (!NSThread.isMainThread)
+    {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self gnrQueueReloadFrom:origin];
+        });
+        return;
+    }
+
+    @synchronized(self)
+    {
+        // Keep the current snapshot until execution.
+        // It is invalidated when the actual reload begins.
+''',
+    "Prevent premature snapshot invalidation"
+)
+
+
+# X8: Skip forced layout when the scroll position is already stable
+
+replace(
+    F,
+    '''            [reloadedView layoutIfNeeded];
+            CGFloat top     = -reloadedView.adjustedContentInset.top;''',
+    '''            CGFloat top     = -reloadedView.adjustedContentInset.top;''',
+    "Avoid forcing layout on every reload completion"
+)
+
+
+replace(
+    F,
+    '''            if (savedOffset.y - top <= height || current - top >= 20.0)
+                return;
+            CGFloat maximum = MAX(top, reloadedView.contentSize.height +''',
+    '''            if (savedOffset.y - top <= height || current - top >= 20.0)
+                return;
+
+            // Do not interfere with user scrolling.
+            if (reloadedView.isTracking ||
+                reloadedView.isDragging ||
+                reloadedView.isDecelerating)
+                return;
+
+            [reloadedView layoutIfNeeded];
+
+            top = -reloadedView.adjustedContentInset.top;
+            height = reloadedView.bounds.size.height;
+
+            if (reloadedView.contentOffset.y - top >= 20.0)
+                return;
+
+            CGFloat maximum = MAX(top, reloadedView.contentSize.height +''',
+    "Restore scroll position only when genuinely needed"
+)
+
+
+# X9: Optional single-item section stabilization
+
+if GNR_STABLE_SINGLE_SECTIONS:
+
+    section(
+        F,
+        '''static BOOL GNRKeepsPositionInSection(''',
+        '''static NSHashTable<FeedDataSourceAdapter *> *FeedAdapters(void)''',
+        '''static BOOL GNRKeepsPositionInSection(
+    FeedDataSourceAdapter *adapter,
+    NSInteger section)
+{
+    return GNRKeepItemPositions &&
+           adapter != nil &&
+           section >= 0;
+}
+
+''',
+        "Preserve positions in single-item sections"
+    )
+
+    replace(
+        F,
+        '''                    if (hidden && !(GNRKeepItemPositions && sourceCount > 1))
+                        continue;''',
+        '''                    if (hidden && !GNRKeepItemPositions)
+                        continue;''',
+        "Keep snapshot item counts stable"
+    )
+
+
+# X10: Log actual reload execution
+
+if GNR_RELOAD_DIAGNOSTICS:
+
+    replace(
+        F,
+        '''        NSUInteger reloadToken;
+        @synchronized(self)''',
+        '''        NSLog(@"[GNR-RELOAD] origin=%s view=%@ visible=%d "
+              @"dragging=%d decelerating=%d offset=%.1f",
+              origin ?: "unknown",
+              NSStringFromClass([collectionView class]),
+              (int)(collectionView.window != nil),
+              (int)collectionView.isDragging,
+              (int)collectionView.isDecelerating,
+              collectionView.contentOffset.y);
+
+        NSUInteger reloadToken;
+        @synchronized(self)''',
+        "Log actual filtered reload execution"
+    )
+
+
+print(
+    "Gonerino anti-flicker patch enabled. "
+    f"Stable single sections: {GNR_STABLE_SINGLE_SECTIONS}"
+)
 
 # Write only after every replacement succeeds.
 
