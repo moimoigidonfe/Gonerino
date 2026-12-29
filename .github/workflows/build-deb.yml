@@ -16,8 +16,14 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Apply Gonerino performance patch
-        run: python3 scripts/gnr_fast.py
+      - name: Apply Gonerino patches
+        run: |
+          if grep -rq "GNRAddedIDs" sources/; then
+            echo "gnr_fast.py: already applied, skipped."
+          else
+            python3 scripts/gnr_fast.py
+          fi
+          python3 scripts/gnr_fix.py
 
       - name: Upload modified source files
         if: matrix.scheme == 'rootless'
@@ -32,6 +38,10 @@ jobs:
         with:
           go-version: stable
           cache: false
+
+      - name: Verify architecture
+        if: matrix.scheme == 'rootless'
+        run: go run scripts/gonerino-tools.go verify-architecture
 
       - name: Install tools
         run: brew install make ldid dpkg xz
