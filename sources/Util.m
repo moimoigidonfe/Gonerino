@@ -273,125 +273,188 @@ static NSString *TrimmedText(NSString *text)
     return [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-static id IvarObjectValue(id object, NSString *key)
-{
-    if (!object || key.length == 0)
-        return nil;
+#import <objc/message.h>
+#import <os/lock.h>
 
-    Class objectClass = object_getClass(object);
-    Ivar  ivar =
-        class_getInstanceVariable(objectClass, [NSString stringWithFormat:@"_%@", key].UTF8String);
+// クラスごとに「どの名前で値を取れるか」を記憶し、毎回の探索を省く
+@interface GNRAccessor : NSObject
+{
+  @public
+    SEL  selector;
+    BOOL readable;
+    Ivar ivar;
+}
+@end
+
+@implementation GNRAccessor
+@end
+
+@interface GNRClassAccessors : NSObject
+{
+  @public
+    SEL                                             keyedSelectors[7];
+    NSUInteger                                      keyedCount;
+    NSMutableDictionary<NSString *, GNRAccessor *> *accessors;
+}
+@end
+
+@implementation GNRClassAccessors
+@end
+
+static os_unfair_lock AccessorLock = OS_UNFAIR_LOCK_INIT;
+
+static BOOL MethodReturnsObject(Class objectClass, SEL selector)
+{
+    Method      method = class_getInstanceMethod(objectClass, selector);
+    const char *type   = method ? method_getTypeEncoding(method) : NULL;
+    return type && type[0] == '@';
+}
+
+static GNRAccessor *MakeAccessor(id object, Class objectClass, NSString *key)
+{
+    GNRAccessor *accessor = [GNRAccessor new];
+    accessor->selector    = NSSelectorFromString(key);
+    if ([object respondsToSelector:accessor->selector])
+    {
+        accessor->readable = MethodReturnsObject(objectClass, accessor->selector);
+        if (!accessor->readable)
+            return accessor;
+    }
+    Ivar ivar =
+        class_getInstanceVariable(objectClass, [@"_" stringByAppendingString:key].UTF8String);
     if (!ivar)
         ivar = class_getInstanceVariable(objectClass, key.UTF8String);
-    if (!ivar)
-        return nil;
+    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
+    if (type && type[0] == '@')
+        accessor->ivar = ivar;
+    return accessor;
+}
 
-    const char *type = ivar_getTypeEncoding(ivar);
-    if (!type || type[0] != '@')
-        return nil;
-    return object_getIvar(object, ivar);
+static GNRClassAccessors *MakeClassAccessors(id object, Class objectClass)
+{
+    GNRClassAccessors *entry = [GNRClassAccessors new];
+    entry->accessors         = [NSMutableDictionary dictionary];
+    for (NSString *name in @[
+             @"propertyForKey:", @"elementForKey:", @"safeSwiftValueForKey:", @"safeValueForKey:",
+             @"inputNamed:", @"outputNamed:"
+         ])
+    {
+        SEL selector = NSSelectorFromString(name);
+        if ([object respondsToSelector:selector] && MethodReturnsObject(objectClass, selector))
+            entry->keyedSelectors[entry->keyedCount++] = selector;
+    }
+    // valueForKey: は、独自実装を持つクラスでだけ使う
+    SEL    valueSelector = @selector(valueForKey:);
+    Method objectMethod  = class_getInstanceMethod(objectClass, valueSelector);
+    Method baseMethod    = class_getInstanceMethod([NSObject class], valueSelector);
+    if (objectMethod && MethodReturnsObject(objectClass, valueSelector) &&
+        (!baseMethod ||
+         method_getImplementation(objectMethod) != method_getImplementation(baseMethod)))
+        entry->keyedSelectors[entry->keyedCount++] = valueSelector;
+    return entry;
+}
+
+static GNRAccessor *AccessorForKey(id object, NSString *key,
+                                   GNRClassAccessors *__strong *classEntry)
+{
+    static CFMutableDictionaryRef table;
+    static dispatch_once_t        onceToken;
+    dispatch_once(&onceToken, ^{
+        table = CFDictionaryCreateMutable(NULL, 0, NULL, &kCFTypeDictionaryValueCallBacks);
+    });
+
+    Class       objectClass = object_getClass(object);
+    const void *tableKey    = (__bridge const void *) objectClass;
+
+    os_unfair_lock_lock(&AccessorLock);
+    GNRClassAccessors *entry =
+        (__bridge GNRClassAccessors *) CFDictionaryGetValue(table, tableKey);
+    GNRAccessor *accessor = entry ? entry->accessors[key] : nil;
+    os_unfair_lock_unlock(&AccessorLock);
+
+    if (!accessor)
+    {
+        if (!entry)
+            entry = MakeClassAccessors(object, objectClass);
+        accessor = MakeAccessor(object, objectClass, key);
+
+        // 応答の仕方を独自に変えているクラスは記憶しない
+        SEL  responds  = @selector(respondsToSelector:);
+        BOOL cacheable = class_getMethodImplementation(objectClass, responds) ==
+                         class_getMethodImplementation([NSObject class], responds);
+        if (cacheable)
+        {
+            os_unfair_lock_lock(&AccessorLock);
+            GNRClassAccessors *stored =
+                (__bridge GNRClassAccessors *) CFDictionaryGetValue(table, tableKey);
+            if (stored)
+                entry = stored;
+            else
+                CFDictionarySetValue(table, tableKey, (__bridge const void *) entry);
+            entry->accessors[key] = accessor;
+            os_unfair_lock_unlock(&AccessorLock);
+        }
+    }
+    if (classEntry)
+        *classEntry = entry;
+    return accessor;
+}
+
+static id ReadAccessor(id object, GNRAccessor *accessor)
+{
+    id value = nil;
+    if (accessor->readable)
+    {
+        @try
+        {
+            value = ((id (*)(id, SEL)) objc_msgSend)(object, accessor->selector);
+        }
+        @catch (__unused NSException *exception)
+        {
+            value = nil;
+        }
+    }
+    if (!value && accessor->ivar)
+        value = object_getIvar(object, accessor->ivar);
+    return value;
 }
 
 static id DirectObjectValue(id object, NSString *key)
 {
     if (!object || key.length == 0)
         return nil;
-
     if ([object isKindOfClass:[NSDictionary class]])
         return [(NSDictionary *) object objectForKey:key];
-
-    SEL selector = NSSelectorFromString(key);
-    if (![object respondsToSelector:selector])
-        return IvarObjectValue(object, key);
-
-    Method      method     = class_getInstanceMethod(object_getClass(object), selector);
-    const char *returnType = method ? method_getTypeEncoding(method) : NULL;
-    if (!returnType || returnType[0] != '@')
-        return nil;
-
-    @try
-    {
-        id value = ((id (*)(id, SEL)) method_getImplementation(method))(object, selector);
-        return value ?: IvarObjectValue(object, key);
-    }
-    @catch (__unused NSException *exception)
-    {
-        return IvarObjectValue(object, key);
-    }
-}
-
-static id DirectArgumentValue(id object, NSString *selectorName, NSString *key)
-{
-    if (!object || selectorName.length == 0 || key.length == 0)
-        return nil;
-
-    SEL selector = NSSelectorFromString(selectorName);
-    if (![object respondsToSelector:selector])
-        return nil;
-
-    Method      method     = class_getInstanceMethod(object_getClass(object), selector);
-    const char *returnType = method ? method_getTypeEncoding(method) : NULL;
-    if (!returnType || returnType[0] != '@')
-        return nil;
-
-    @try
-    {
-        return ((id (*)(id, SEL, id)) method_getImplementation(method))(object, selector, key);
-    }
-    @catch (__unused NSException *exception)
-    {
-        return nil;
-    }
-}
-
-static BOOL HasCustomValueForKeyImplementation(id object)
-{
-    if (!object)
-        return NO;
-
-    SEL    selector     = @selector(valueForKey:);
-    Method objectMethod = class_getInstanceMethod(object_getClass(object), selector);
-    Method baseMethod   = class_getInstanceMethod([NSObject class], selector);
-    if (!objectMethod)
-        return NO;
-    if (!baseMethod)
-        return YES;
-    return method_getImplementation(objectMethod) != method_getImplementation(baseMethod);
+    return ReadAccessor(object, AccessorForKey(object, key, NULL));
 }
 
 static id DirectNamedValue(id object, NSString *key)
 {
     if (!object || object == [NSNull null] || key.length == 0)
         return nil;
-
     if ([object isKindOfClass:[NSDictionary class]])
-        return [(NSDictionary *)object objectForKey:key];
+        return [(NSDictionary *) object objectForKey:key];
 
-    id value = DirectObjectValue(object, key);
+    GNRClassAccessors *entry    = nil;
+    GNRAccessor       *accessor = AccessorForKey(object, key, &entry);
+    id                 value    = ReadAccessor(object, accessor);
     if (value)
         return value;
 
-    value = DirectArgumentValue(object, @"propertyForKey:", key);
-    if (value)
-        return value;
-    value = DirectArgumentValue(object, @"elementForKey:", key);
-    if (value)
-        return value;
-    value = DirectArgumentValue(object, @"safeSwiftValueForKey:", key);
-    if (value)
-        return value;
-    value = DirectArgumentValue(object, @"safeValueForKey:", key);
-    if (value)
-        return value;
-    value = DirectArgumentValue(object, @"inputNamed:", key);
-    if (value)
-        return value;
-    value = DirectArgumentValue(object, @"outputNamed:", key);
-    if (value)
-        return value;
-    return HasCustomValueForKeyImplementation(object)
-               ? DirectArgumentValue(object, @"valueForKey:", key)
-               : nil;
+    for (NSUInteger index = 0; index < entry->keyedCount; index++)
+    {
+        @try
+        {
+            value = ((id (*)(id, SEL, id)) objc_msgSend)(object, entry->keyedSelectors[index], key);
+        }
+        @catch (__unused NSException *exception)
+        {
+            value = nil;
+        }
+        if (value)
+            return value;
+    }
+    return nil;
 }
 
 static NSString *TextAtom(id value)
