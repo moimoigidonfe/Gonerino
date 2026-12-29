@@ -1913,13 +1913,3 @@ static void RefreshNavigationButtons(void)
                 }];
 }
 
-// Comments.x から使う
-UIView *GNRSourceViewForSheet(id sheet)
-{
-    return ActionSheetSourceView(sheet);
-}
-
-id GNRNodeForSourceView(UIView *sourceView)
-{
-    return FeedNodeForSourceView(sourceView);
-}
