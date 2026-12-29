@@ -103,13 +103,55 @@ static NSString *FirstCaptureGroup(NSString *pattern, NSRegularExpressionOptions
 + (NSString *)channelIDFromInput:(NSString *)input
 {
     NSString *text = TrimmedChannelText(input);
-    return FirstCaptureGroup(@"^(UC[0-9A-Za-z_-]{22})$", 0, text)
-               ?: FirstCaptureGroup(@"/channel/(UC[0-9A-Za-z_-]{22})(?:$|[/?#])", 0, text);
+    if (text.length == 0)
+        return nil;
+
+    // 保存済みのIDは、正規表現を使わずに判定する
+    if (text.length == 24 && [text hasPrefix:@"UC"])
+    {
+        static NSCharacterSet *invalid;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            invalid = [[NSCharacterSet
+                characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz"
+                                                   @"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"]
+                invertedSet];
+        });
+        if ([text rangeOfCharacterFromSet:invalid].location == NSNotFound)
+            return text;
+    }
+    if (![text containsString:@"/channel/"])
+        return nil;
+    return FirstCaptureGroup(@"/channel/(UC[0-9A-Za-z_-]{22})(?:$|[/?#])", 0, text);
 }
 
 + (NSString *)normalizedHandle:(NSString *)input
 {
     NSString *text = TrimmedChannelText(input);
+    if (text.length == 0)
+        return nil;
+
+    if ([text hasPrefix:@"@"])
+    {
+        static NSCharacterSet *separators;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            NSMutableCharacterSet *set =
+                [[NSCharacterSet whitespaceAndNewlineCharacterSet] mutableCopy];
+            [set addCharactersInString:@"/?#%"];
+            separators = [set copy];
+        });
+        if (text.length > 1 &&
+            [text rangeOfCharacterFromSet:separators].location == NSNotFound)
+            return text.lowercaseString;
+    }
+    else if (![text hasPrefix:@"/@"] &&
+             [text rangeOfString:@"youtube.com/@" options:NSCaseInsensitiveSearch].location ==
+                 NSNotFound)
+    {
+        return nil;
+    }
+
     NSString *name = FirstCaptureGroup(@"^/?@([^/?#\\s]+)(?:$|[/?#])", 0, text)
                          ?: FirstCaptureGroup(@"youtube\\.com/@([^/?#\\s]+)",
                                               NSRegularExpressionCaseInsensitive, text);
