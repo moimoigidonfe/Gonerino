@@ -283,6 +283,7 @@ static NSString *TrimmedText(NSString *text)
     SEL  selector;
     BOOL readable;
     Ivar ivar;
+    _Atomic(uint32_t) failedKeyed;
 }
 @end
 
@@ -443,6 +444,9 @@ static id DirectNamedValue(id object, NSString *key)
 
     for (NSUInteger index = 0; index < entry->keyedCount; index++)
     {
+        // 一度例外を出した組み合わせは、次から呼ばない
+        if (accessor->failedKeyed & (1u << index))
+            continue;
         @try
         {
             value = ((id (*)(id, SEL, id)) objc_msgSend)(object, entry->keyedSelectors[index], key);
@@ -450,6 +454,7 @@ static id DirectNamedValue(id object, NSString *key)
         @catch (__unused NSException *exception)
         {
             value = nil;
+            accessor->failedKeyed |= (1u << index);
         }
         if (value)
             return value;
@@ -1189,34 +1194,55 @@ static BOOL IsPrintableUTF8Data(const uint8_t *bytes, NSUInteger length)
     if (!bytes || length == 0 || length > 4096)
         return NO;
 
+    // 英数字と記号だけなら、文字列を作らずに判定する
+    BOOL asciiOnly = YES;
+    for (NSUInteger index = 0; index < length; index++)
+    {
+        uint8_t byte = bytes[index];
+        if (byte < 0x20 && byte != '\n' && byte != '\r' && byte != '\t')
+            return NO;
+        if (byte >= 0x80)
+            asciiOnly = NO;
+    }
+    if (asciiOnly)
+        return YES;
+
     NSString *text = [[NSString alloc] initWithBytes:bytes
                                               length:length
                                             encoding:NSUTF8StringEncoding];
-    if (text.length == 0)
-        return NO;
-    for (NSUInteger index = 0; index < text.length; index++)
-    {
-        unichar character = [text characterAtIndex:index];
-        if (character < 0x20 && character != '\n' && character != '\r' && character != '\t')
-            return NO;
-    }
-    return YES;
+    return text.length > 0;
 }
 
 static void RecordRendererTextValue(NSMutableDictionary *result, NSMutableDictionary *priorities,
                                     NSString *text)
 {
+    // 優先度100で確定した項目は上書きされないので、もう調べない
+    BOOL needsTitle   = [priorities[@"title"] unsignedIntegerValue] < 100;
+    BOOL needsChannel = [priorities[@"channel"] unsignedIntegerValue] < 100;
+    if (!needsTitle && !needsChannel)
+        return;
+
     NSString *candidate = TrimmedText(text);
     if (candidate.length == 0)
         return;
 
-    RecordField(result, priorities, @"videoTitle", TitleFromAccessibleText(candidate));
+    // 空白のない英数字だけの文字列（URLやIDなど）は対象外
+    BOOL isHandle = [candidate hasPrefix:@"@"];
+    if (!isHandle &&
+        [candidate rangeOfString:@" " options:NSLiteralSearch].location == NSNotFound &&
+        [candidate canBeConvertedToEncoding:NSASCIIStringEncoding])
+        return;
+
+    if (needsTitle)
+        RecordField(result, priorities, @"videoTitle", TitleFromAccessibleText(candidate));
+    if (!needsChannel)
+        return;
     RecordField(result, priorities, @"ownerDisplayName", ChannelFromAccessibleText(candidate));
     RecordField(result, priorities, @"ownerDisplayName",
                 ChannelFromFeedAccessibleText(candidate, result[@"title"]));
     RecordField(result, priorities, @"ownerDisplayName",
                 ChannelFromElementsAccessibleText(candidate, result[@"title"]));
-    if ([candidate hasPrefix:@"@"] && IsLikelyChannelText(candidate, nil))
+    if (isHandle && IsLikelyChannelText(candidate, nil))
         RecordField(result, priorities, @"ownerDisplayName", candidate);
 }
 
@@ -1908,11 +1934,14 @@ static void AddAdapterObjectAndChildren(NSMutableArray<id> *objects, NSMutableSe
                                         id object, NSArray<NSString *> *keys)
 {
     AddAdapterObject(objects, visited, object);
-    if (!object)
+// 上限に達した後の探索は結果に影響しない
+    if (!object || objects.count >= 64)
         return;
 
     for (NSString *key in keys)
     {
+        if (objects.count >= 64)
+            return;
         id value = DirectNamedValue(object, key);
         if (!value || value == object)
             continue;
