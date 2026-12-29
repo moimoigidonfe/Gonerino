@@ -147,8 +147,11 @@ void GonerinoStartUpdateChecker(void)
         if ([defaults objectForKey:@"GonerinoCheckForUpdates"] != nil &&
             ![defaults boolForKey:@"GonerinoCheckForUpdates"])
             return;
-        GonerinoConfigureNotifications();
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (2.0 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{ GonerinoCheckLatestRelease(); });
+// 起動処理と重ならないよう、10秒後にまとめて実行する
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (10.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+                           GonerinoConfigureNotifications();
+                           GonerinoCheckLatestRelease();
+                       });
     });
 }
