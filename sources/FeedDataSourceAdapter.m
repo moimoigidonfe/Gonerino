@@ -1745,3 +1745,8 @@ if (!self.performingFilteredReload &&
 
 @end
 
+// Comments.x から使う
+id GNREmptyFeedNode(void)
+{
+    return EmptyFeedNode();
+}
