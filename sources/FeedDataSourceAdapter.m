@@ -716,7 +716,10 @@ static id EmptyFeedNode(void)
     }
     if (model)
     {
-        FeedMetadataRecord *modelMetadata = [Util feedVideoMetadataFromModel:model];
+        // 解析済みのモデルは、もう一度解析しない
+        FeedMetadataRecord *modelMetadata = [Util cachedFeedVideoMetadataForNode:model];
+        if (!FeedMetadataHasAllFields(modelMetadata))
+            modelMetadata = [Util feedVideoMetadataFromModel:model];
         if (identifierIsVideoID && modelMetadata.videoID.length > 0 &&
             ![modelMetadata.videoID isEqualToString:identifier])
             modelMetadata = [[FeedMetadataRecord alloc] initWithVideoID:identifier
