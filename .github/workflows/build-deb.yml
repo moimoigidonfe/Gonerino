@@ -24,6 +24,7 @@ jobs:
             python3 scripts/gnr_fast.py
           fi
           python3 scripts/gnr_fix.py
+          python3 scripts/gnr_speed.py
 
       - name: Upload modified source files
         if: matrix.scheme == 'rootless'
